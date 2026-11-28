@@ -5,6 +5,7 @@ import { createSignal } from 'solid-js';
 import { AuthCard } from '~/components/auth/AuthCard';
 import { FIELD_LABEL } from '~/components/settings/form';
 import { Button, Input, Kbd, PasswordInput, Switch } from '~/components/ui';
+import { ArenaBackground } from '~/layout/ArenaBackground';
 import { type AuthResult, login } from '~/lib/auth';
 
 // Affiché au retour de /reset-password (?reset=done).
@@ -56,6 +57,7 @@ export default function Login() {
   return (
     <>
       <Title>Log in - FT_TRANSCENDENCE</Title>
+      <ArenaBackground />
       <AuthCard
         mode="login"
         error={error()}

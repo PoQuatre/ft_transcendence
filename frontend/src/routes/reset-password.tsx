@@ -8,6 +8,7 @@ import {
   NewPasswordFields,
 } from '~/components/auth/NewPasswordFields';
 import { Button } from '~/components/ui';
+import { ArenaBackground } from '~/layout/ArenaBackground';
 import { type AuthResult, PASSWORD_RULES, resetPassword } from '~/lib/auth';
 
 const MISSING_TOKEN: Extract<AuthResult, { ok: false }> = {
@@ -60,6 +61,7 @@ export default function ResetPassword() {
   return (
     <>
       <Title>Reset password - FT_TRANSCENDENCE</Title>
+      <ArenaBackground />
       <AuthCard
         mode="reset"
         error={error() ?? (token() ? undefined : MISSING_TOKEN)}

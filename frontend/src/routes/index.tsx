@@ -4,6 +4,7 @@ import { createSignal, onSettled, For, Show } from 'solid-js';
 
 import { pivotShift, type TankKind, TankSprite } from '~/components/TankSprite';
 import { Badge, Button, Card, Kbd } from '~/components/ui';
+import { ArenaBackground } from '~/layout/ArenaBackground';
 import { paths } from '~/router';
 
 //champ de saisie
@@ -122,11 +123,7 @@ export default function Home() {
     >
       <Title>FT_TRANSCENDENCE</Title>
 
-      {/* Arrière-plans d'ambiance et grille tactique */}
-      <div class="fixed inset-0 tactical-grid pointer-events-none opacity-80 z-0" />
-      <div class="fixed -top-48 -left-32 w-96 h-96 bg-accent-primary/15 rounded-pill blur-3xl pointer-events-none" />
-      <div class="fixed top-1/3 -right-48 w-96 h-96 bg-accent-secondary/15 rounded-pill blur-3xl pointer-events-none" />
-      <div class="fixed -bottom-48 left-1/3 w-96 h-96 bg-accent-secondary/10 rounded-pill blur-3xl pointer-events-none" />
+      <ArenaBackground />
 
       {/* Conteneur principal */}
       <div class="relative z-10 max-w-7xl mx-auto px-4 lg:px-8 py-8 space-y-8">

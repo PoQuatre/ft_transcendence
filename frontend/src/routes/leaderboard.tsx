@@ -14,6 +14,7 @@ import {
   TableHead,
   TableRow,
 } from '~/components/ui';
+import { ArenaBackground } from '~/layout/ArenaBackground';
 import { paginate, PAGE_SIZES, type PageSize } from '~/lib/pagination';
 import { cn } from '~/lib/utils';
 
@@ -795,12 +796,7 @@ export default function Leaderboard() {
         "
     >
       <Title>Arena Leaderboard — Transcedance</Title>
-      <div aria-hidden="true" class="fixed inset-0 z-0 pointer-events-none">
-        <div class="absolute inset-0 tactical-grid opacity-80" />
-        <div class="absolute -top-48 -left-32 w-96 h-96 bg-accent-primary/15 rounded-pill blur-3xl" />
-        <div class="absolute top-1/3 -right-48 w-96 h-96 bg-accent-secondary/15 rounded-pill blur-3xl" />
-        <div class="absolute -bottom-48 left-1/3 w-96 h-96 bg-accent-secondary/10 rounded-pill blur-3xl" />
-      </div>
+      <ArenaBackground />
       <main class="arena-main container relative z-10 mx-auto max-w-7xl px-4 lg:px-8 pt-8 pb-8 md:pb-12">
         <section class="arena-intro mb-8 space-y-2 border-b border-border-subtle/85 pb-6">
           <div class="flex flex-wrap items-center justify-between gap-3">
