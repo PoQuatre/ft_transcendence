@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from '@solidjs/router';
 import type { Component } from 'solid-js';
-import { createSignal, onSettled, Show } from 'solid-js';
+import { createSignal, For, onSettled, Show } from 'solid-js';
 
 import basicTankLogo from '~/assets/basic-tank.svg';
 import { FriendsPanel } from '~/components/friends/FriendsPanel';
@@ -22,6 +22,12 @@ export const Header: Component = () => {
   ];
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [friendsOpen, setFriendsOpen] = createSignal(false);
+  const [menuOpen, setMenuOpen] = createSignal(false);
+  const links = [
+    { href: paths(), path: '/', label: 'PLAY' },
+    { href: '/game', path: '/game', label: 'GAME' },
+    { href: '/leaderboard', path: '/leaderboard', label: 'LEADERBOARD' },
+  ];
 
   // Initialisation et récupération de la session dès le montage client
   onSettled(() => {
@@ -32,25 +38,45 @@ export const Header: Component = () => {
   const handleLogout = async () => {
     setSettingsOpen(false);
     setFriendsOpen(false);
+    setMenuOpen(false);
     await logout();
     navigate('/login');
   };
 
   return (
-    <header class="fixed top-0 left-0 right-0 z-50 bg-surface-1/90 backdrop-blur-md border-b border-border-subtle/85 py-3">
-      <div class="mx-auto px-margin container flex flex-wrap items-center justify-between gap-4">
+    <header class="fixed top-0 left-0 right-0 z-50 h-16 bg-surface-1/90 backdrop-blur-md border-b border-border-subtle/85">
+      {/* Toujours une seule ligne de 4rem : le contenu (pt-16) et le jeu
+          (100vh - 4rem) comptent sur cette hauteur, même sur mobile. */}
+      <div class="relative mx-auto px-margin container h-full flex items-center justify-between gap-3 sm:gap-4">
         {/* =================================================================
             1. LOGO FT_TRANSCENDENCE
             ================================================================= */}
-        <div class="flex items-center space-x-3">
-          <a href={paths()} class="flex items-center gap-3 no-underline">
+        <div class="flex min-w-0 items-center gap-2">
+          {/* Sous md, la navigation passe dans ce menu */}
+          <button
+            type="button"
+            aria-label="Menu"
+            aria-expanded={menuOpen() ? 'true' : 'false'}
+            aria-controls="mobile-nav"
+            onClick={() => setMenuOpen(!menuOpen())}
+            class="md:hidden p-2 rounded-md border border-border-subtle/85 bg-surface-1 text-text-muted hover:text-accent-primary hover:border-accent-primary/50 transition-all cursor-pointer flex items-center justify-center"
+          >
+            <span class="material-symbols-outlined text-lg">
+              {menuOpen() ? 'close' : 'menu'}
+            </span>
+          </button>
+          <a
+            href={paths()}
+            onClick={() => setMenuOpen(false)}
+            class="flex items-center gap-3 no-underline"
+          >
             {/* Logo décoratif : le nom du projet est écrit juste à côté. */}
             <img
               src={basicTankLogo}
               alt=""
               class="w-9 h-9 object-contain drop-shadow-glow-cyan"
             />
-            <span class="font-sans font-extrabold text-sm tracking-wider text-white">
+            <span class="hidden sm:inline font-sans font-extrabold text-sm tracking-wider text-white">
               FT_TRANSCENDENCE
             </span>
           </a>
@@ -59,34 +85,27 @@ export const Header: Component = () => {
         {/* =================================================================
             2. NAVIGATION
             ================================================================= */}
-        <nav class="hidden md:flex items-center space-x-6 font-mono text-xs font-bold tracking-wider uppercase text-text-muted">
-          <a
-            href={paths()}
-            class={navClass('/')}
-            aria-current={isActive('/') ? 'page' : undefined}
-          >
-            PLAY
-          </a>
-          <a
-            href="/game"
-            class={navClass('/game')}
-            aria-current={isActive('/game') ? 'page' : undefined}
-          >
-            GAME
-          </a>
-          <a
-            href="/leaderboard"
-            class={navClass('/leaderboard')}
-            aria-current={isActive('/leaderboard') ? 'page' : undefined}
-          >
-            LEADERBOARD
-          </a>
+        <nav
+          aria-label="Main"
+          class="hidden md:flex items-center space-x-6 font-mono text-xs font-bold tracking-wider uppercase text-text-muted"
+        >
+          <For each={links}>
+            {(link) => (
+              <a
+                href={link.href}
+                class={navClass(link.path)}
+                aria-current={isActive(link.path) ? 'page' : undefined}
+              >
+                {link.label}
+              </a>
+            )}
+          </For>
         </nav>
 
         {/* =================================================================
             3. SECTION DROITE : [ONLINE] + MENU PARAMÈTRES AVEC LOGOUT
             ================================================================= */}
-        <div class="flex items-center gap-4 font-mono text-xs">
+        <div class="flex shrink-0 items-center gap-2 sm:gap-4 font-mono text-xs">
           <Show
             when={currentUser()}
             fallback={
@@ -111,9 +130,12 @@ export const Header: Component = () => {
             <Show
               when={currentUser()?.verified === false}
               fallback={
-                <div class="flex items-center gap-2 px-3 py-1 rounded-sm bg-success-background/40 border border-success-border/40">
+                <div
+                  title="Online"
+                  class="flex items-center gap-2 px-2 sm:px-3 py-1 rounded-sm bg-success-background/40 border border-success-border/40"
+                >
                   <span class="w-2 h-2 rounded-pill bg-success-foreground shadow-glow-green-xs animate-pulse" />
-                  <span class="text-success-foreground font-bold text-[11px] tracking-widest">
+                  <span class="sr-only sm:not-sr-only text-success-foreground font-bold text-[11px] tracking-widest">
                     [ONLINE]
                   </span>
                 </div>
@@ -122,10 +144,10 @@ export const Header: Component = () => {
               <a
                 href={paths.settings()}
                 title="Vérifie ton email dans les settings"
-                class="flex items-center gap-2 px-3 py-1 rounded-sm bg-warning-background/40 border border-warning-border/40 hover:border-warning-foreground transition-colors no-underline text-warning-foreground font-bold text-[11px] tracking-widest"
+                class="flex items-center gap-2 px-2 sm:px-3 py-1 rounded-sm bg-warning-background/40 border border-warning-border/40 hover:border-warning-foreground transition-colors no-underline text-warning-foreground font-bold text-[11px] tracking-widest"
               >
                 <span class="w-2 h-2 rounded-pill bg-warning-foreground" />
-                [UNVERIFIED]
+                <span class="sr-only sm:not-sr-only">[UNVERIFIED]</span>
               </a>
             </Show>
 
@@ -240,6 +262,31 @@ export const Header: Component = () => {
             </div>
           </Show>
         </div>
+
+        <Show when={menuOpen()}>
+          <nav
+            id="mobile-nav"
+            aria-label="Main"
+            class="md:hidden absolute left-0 right-0 top-full border-b border-border-subtle/85 bg-surface-1 px-margin py-space-sm font-mono text-xs font-bold tracking-wider uppercase shadow-2xl"
+          >
+            <ul class="flex flex-col gap-1">
+              <For each={links}>
+                {(link) => (
+                  <li>
+                    <a
+                      href={link.href}
+                      onClick={() => setMenuOpen(false)}
+                      class={[...navClass(link.path), 'block py-2']}
+                      aria-current={isActive(link.path) ? 'page' : undefined}
+                    >
+                      {link.label}
+                    </a>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </nav>
+        </Show>
       </div>
     </header>
   );

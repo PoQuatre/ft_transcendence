@@ -28,8 +28,10 @@ const STATS = [
   { label: 'DASH', value: 'EVERY 2 S' },
 ];
 
-// Le jeu démarre en BASIC, les autres tanks sont ses évolutions.
+// Seul le BASIC est jouable : les autres tanks (évolutions) ne sont pas
+// encore dans le jeu et sont marqués « coming soon ».
 const ROSTER: TankKind[] = ['basic', 'twin', 'heavy', 'quad', 'drone'];
+const PLAYABLE: TankKind = 'basic';
 
 // Contrôles du jeu (game/src/platform/raylib_platform.cpp).
 const CONTROLS = [
@@ -126,7 +128,7 @@ export default function Home() {
       <ArenaBackground />
 
       {/* Conteneur principal */}
-      <div class="relative z-10 max-w-7xl mx-auto px-4 lg:px-8 py-8 space-y-8">
+      <div class="relative z-10 container mx-auto px-margin py-8 space-y-8">
         {/* =================================================================
             1. SECTION HERO & TITRE
             ================================================================= */}
@@ -250,6 +252,7 @@ export default function Home() {
                 <div class="flex items-center justify-between z-10 font-mono text-[11px]">
                   <span class="text-text-muted tracking-wider uppercase">
                     PREVIEW // {previewTank()}
+                    {previewTank() === PLAYABLE ? '' : ' (COMING SOON)'}
                   </span>
                   <span class="text-accent-primary font-bold tracking-wider">
                     AIM LOCK: MOUSE
@@ -359,8 +362,11 @@ export default function Home() {
               </span>
             </div>
             <h2 class="text-2xl md:text-3xl font-extrabold tracking-tight text-white uppercase mt-1">
-              START AS A BASIC TANK, EVOLVE OVER TIME
+              EVERY PILOT DRIVES A BASIC TANK
             </h2>
+            <p class="font-mono text-text-muted text-xs md:text-sm pt-1">
+              More tank classes are on the way. Preview them below.
+            </p>
           </div>
 
           <ul class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
@@ -374,16 +380,20 @@ export default function Home() {
                       : 'border-border-subtle/85 hover:border-accent-primary/60',
                   ]}
                 >
-                  <Badge variant={kind === 'basic' ? 'success' : 'default'}>
-                    {kind === 'basic' ? 'STARTING TANK' : 'EVOLUTION'}
+                  <Badge variant={kind === PLAYABLE ? 'success' : 'secondary'}>
+                    {kind === PLAYABLE ? 'PLAYABLE' : 'COMING SOON'}
                   </Badge>
                   <div class="relative aspect-square rounded-md bg-surface-1 border border-border-subtle/85 flex items-center justify-center overflow-hidden">
                     <div class="absolute inset-0 tactical-grid opacity-50 pointer-events-none" />
                     <div
-                      class="relative w-3/5 h-3/5"
+                      class={[
+                        'relative w-3/5 h-3/5',
+                        { 'opacity-40': kind !== PLAYABLE },
+                      ]}
                       style={{
                         color: selectedColor().hex,
-                        filter: `drop-shadow(0 0 8px ${selectedColor().glow})`,
+                        // Le grayscale va dans le filtre inline : une classe serait écrasée.
+                        filter: `drop-shadow(0 0 8px ${selectedColor().glow})${kind === PLAYABLE ? '' : ' grayscale(1)'}`,
                       }}
                     >
                       <TankSprite kind={kind} class="w-full h-full" />
