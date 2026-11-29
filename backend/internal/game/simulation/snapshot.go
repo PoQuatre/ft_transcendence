@@ -11,6 +11,9 @@ func (w *World) AppendStates(dst []State) []State {
 	players := w.playerFilter.Query()
 	for players.Next() {
 		id, body, hp, input := players.Get()
+		if body.body.IsEnabled() == 0 {
+			continue
+		}
 		pos, vel := body.body.GetPosition(), body.body.GetLinearVelocity()
 		dst = append(dst, State{ID: id.value, X: pos.X, Y: pos.Y, VX: vel.X, VY: vel.Y, Aim: input.processedAim, LastInput: input.processedID, Kind: TankKind, Health: hp.current})
 	}

@@ -1,9 +1,6 @@
 package simulation
 
-import (
-	"github.com/mlange-42/ark/ecs"
-	box2d "github.com/oliverbestmann/box2d-go/v3"
-)
+import "github.com/mlange-42/ark/ecs"
 
 func (w *World) damageEntity(entity ecs.Entity) {
 	isResource := w.resources.HasAll(entity)
@@ -23,7 +20,10 @@ func (w *World) damageEntity(entity ecs.Entity) {
 		w.bodies.Get(entity).body.Disable()
 	default:
 		hp.current = 100
-		// Respawn preserves velocity, cooldowns, dash and input as before.
-		w.bodies.Get(entity).body.SetTransform(w.movements.Get(entity).spawn, box2d.Rot{C: 1})
+		body := w.bodies.Get(entity).body
+		movement := w.movements.Get(entity)
+		movement.spawnVelocity = body.GetLinearVelocity()
+		body.Disable()
+		w.spawnPlayer(body, movement.spawnVelocity)
 	}
 }

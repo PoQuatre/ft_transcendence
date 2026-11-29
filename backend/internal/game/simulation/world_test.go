@@ -289,6 +289,7 @@ func TestFireDashAndResources(t *testing.T) {
 	defer w.Close()
 	disableResources(w)
 	id := w.AddPlayer()
+	w.bodies.Get(w.byNetworkID[id]).body.SetTransform(box2d.Vec2{}, box2d.Rot{C: 1})
 	if len(w.States()) != 21 {
 		t.Fatal("resources did not spawn")
 	}
@@ -452,7 +453,31 @@ func TestProjectileDamagesOtherPlayer(t *testing.T) {
 	}
 }
 
-func TestPlayerDamageRespawnsAtSpawn(t *testing.T) {
+func TestPlayerSpawnsAreSeededAndClear(t *testing.T) {
+	a, b := NewWithSeed(42), NewWithSeed(42)
+	defer a.Close()
+	defer b.Close()
+	var previous box2d.Vec2
+	for i := range 8 {
+		id := a.AddPlayer()
+		other := b.AddPlayer()
+		pos := a.bodies.Get(a.byNetworkID[id]).body.GetPosition()
+		if pos != b.bodies.Get(b.byNetworkID[other]).body.GetPosition() {
+			t.Fatal("same seed produced different spawn positions")
+		}
+		if (i > 0 && pos == previous) || pos.X < -45 || pos.X > 45 || pos.Y < -45 || pos.Y > 45 {
+			t.Fatalf("invalid player spawn position: %v", pos)
+		}
+		for _, state := range a.States() {
+			if state.ID != id && math.Hypot(float64(state.X-pos.X), float64(state.Y-pos.Y)) < 3.5 {
+				t.Fatalf("spawn overlaps entity %d", state.ID)
+			}
+		}
+		previous = pos
+	}
+}
+
+func TestPlayerDamageRespawnsAtRandomClearPosition(t *testing.T) {
 	w := NewWithSeed(42)
 	defer w.Close()
 	id := w.AddPlayer()
@@ -468,8 +493,173 @@ func TestPlayerDamageRespawnsAtSpawn(t *testing.T) {
 	if got := w.healths.Get(entity).current; got != 100 {
 		t.Fatalf("respawn health = %d, want 100", got)
 	}
-	if body.GetPosition() != spawn || body.GetLinearVelocity() != velocity {
-		t.Fatal("respawn did not restore position and preserve velocity")
+	pos := body.GetPosition()
+	if pos == spawn || pos.X < -45 || pos.X > 45 || pos.Y < -45 || pos.Y > 45 {
+		t.Fatalf("invalid respawn position: %v", pos)
+	}
+	if body.GetLinearVelocity() != velocity {
+		t.Fatalf("respawn did not preserve velocity: %v", body.GetLinearVelocity())
+	}
+	for _, state := range w.States() {
+		if state.ID != id && math.Hypot(float64(state.X-pos.X), float64(state.Y-pos.Y)) < 3.5 {
+			t.Fatalf("respawn overlaps entity %d", state.ID)
+		}
+	}
+}
+
+func TestPlayerSpawnRetriesWhenBlocked(t *testing.T) {
+	for _, respawn := range []bool{false, true} {
+		t.Run(map[bool]string{false: "join", true: "respawn"}[respawn], func(t *testing.T) {
+			w := NewWithSeed(42)
+			defer w.Close()
+			disableResources(w)
+			var id uint32
+			velocity := box2d.Vec2{X: 3, Y: 4}
+			if respawn {
+				id = w.AddPlayer()
+				entity := w.byNetworkID[id]
+				w.bodies.Get(entity).body.SetLinearVelocity(velocity)
+				w.movements.Get(entity).lastDash = 17
+				_, _, _, _, _, gun := w.players.Get(entity)
+				gun.lastFire = 23
+			}
+			const seed = 123
+			positions := rand.New(rand.NewPCG(seed, seed))
+			blockers := make([]uint32, 0, 64)
+			for range 64 {
+				pos := box2d.Vec2{X: positions.Float32()*90 - 45, Y: positions.Float32()*90 - 45}
+				blocker := w.AddPlayer()
+				body := w.bodies.Get(w.byNetworkID[blocker]).body
+				body.SetTransform(pos, box2d.Rot{C: 1})
+				body.SetType(box2d.StaticBody)
+				blockers = append(blockers, blocker)
+			}
+			w.rng = rand.New(rand.NewPCG(seed, seed))
+			if respawn {
+				for range 4 {
+					w.damageEntity(w.byNetworkID[id])
+				}
+			} else {
+				id = w.AddPlayer()
+			}
+			body := w.bodies.Get(w.byNetworkID[id]).body
+			if body.IsEnabled() != 0 {
+				t.Fatal("player spawned despite all candidates being blocked")
+			}
+			w.SetInput(id, Input{ID: 1, X: 127, Buttons: Fire | Dash})
+			w.SetInput(id, Input{ID: 2, X: 127})
+			w.rng = rand.New(rand.NewPCG(seed, seed))
+			w.Step()
+			for _, state := range w.States() {
+				if state.ID == id || state.Kind == ProjectileKind {
+					t.Fatalf("waiting player appeared or fired: %+v", state)
+				}
+			}
+			w.RemovePlayer(blockers[len(blockers)-1])
+			w.rng = rand.New(rand.NewPCG(seed, seed))
+			w.Step()
+			if body.IsEnabled() == 0 || stateByID(t, w, id).Health != 100 {
+				t.Fatal("player did not spawn after a position became available")
+			}
+			if respawn {
+				entity := w.byNetworkID[id]
+				_, _, _, _, _, gun := w.players.Get(entity)
+				if body.GetLinearVelocity() != velocity || w.movements.Get(entity).lastDash != 17 || gun.lastFire != 23 || w.inputs.Get(entity).input.ID != 2 {
+					t.Fatal("delayed respawn did not preserve player state")
+				}
+			}
+			w.Step()
+			if w.projectileCount != 0 || w.movements.Get(w.byNetworkID[id]).dashed {
+				t.Fatal("button presses made while waiting fired after spawn")
+			}
+		})
+	}
+}
+
+func TestDashHeldWhileWaitingTriggersAfterSpawn(t *testing.T) {
+	w := NewWithSeed(42)
+	defer w.Close()
+	id := w.AddPlayer()
+	body := w.bodies.Get(w.byNetworkID[id]).body
+	body.Disable()
+	w.SetInput(id, Input{ID: 1, X: 127, Buttons: Dash})
+	w.SetInput(id, Input{ID: 2, Buttons: Dash})
+	w.Step()
+	if body.IsEnabled() == 0 {
+		t.Fatal("player did not spawn")
+	}
+	w.Step()
+	if !w.movements.Get(w.byNetworkID[id]).dashed || body.GetLinearVelocity().X < 20 {
+		t.Fatal("held dash did not trigger after spawn")
+	}
+}
+
+func TestDashHeldBeforeWaitingDoesNotRepeat(t *testing.T) {
+	w := NewWithSeed(42)
+	defer w.Close()
+	id := w.AddPlayer()
+	w.SetInput(id, Input{ID: 1, X: 127, Buttons: Dash})
+	w.Step()
+	entity := w.byNetworkID[id]
+	w.bodies.Get(entity).body.Disable()
+	w.SetInput(id, Input{ID: 2, X: 127, Buttons: Dash})
+	w.Step()
+	if w.inputs.Get(entity).dashPending {
+		t.Fatal("dash held before waiting was queued again")
+	}
+}
+
+func TestDashReleasedDuringSecondWaitIsCanceled(t *testing.T) {
+	w := NewWithSeed(42)
+	defer w.Close()
+	id := w.AddPlayer()
+	entity := w.byNetworkID[id]
+	body := w.bodies.Get(entity).body
+	body.Disable()
+	w.SetInput(id, Input{ID: 1, X: 127, Buttons: Dash})
+	w.Step()
+	if !w.inputs.Get(entity).dashPending {
+		t.Fatal("held dash was not queued on spawn")
+	}
+	body.Disable()
+	w.SetInput(id, Input{ID: 2, X: 127})
+	w.Step()
+	w.Step()
+	if w.movements.Get(entity).dashed {
+		t.Fatal("released dash triggered after the second wait")
+	}
+}
+
+func TestBlockedDeathRespawnWaitsUntilNextTick(t *testing.T) {
+	w := NewWithSeed(42)
+	defer w.Close()
+	disableResources(w)
+	shooter, target := w.AddPlayer(), w.AddPlayer()
+	w.bodies.Get(w.byNetworkID[shooter]).body.SetTransform(box2d.Vec2{X: -48, Y: -48}, box2d.Rot{C: 1})
+	body := w.bodies.Get(w.byNetworkID[target]).body
+	targetPos := box2d.Vec2{X: -35, Y: -35}
+	body.SetTransform(targetPos, box2d.Rot{C: 1})
+	w.healths.Get(w.byNetworkID[target]).current = 25
+
+	const seed = 123
+	positions := rand.New(rand.NewPCG(seed, seed))
+	for range 64 {
+		pos := box2d.Vec2{X: positions.Float32()*90 - 45, Y: positions.Float32()*90 - 45}
+		id := w.AddPlayer()
+		blocker := w.bodies.Get(w.byNetworkID[id]).body
+		blocker.SetTransform(pos, box2d.Rot{C: 1})
+		blocker.SetType(box2d.StaticBody)
+	}
+	next := positions.Float32()
+	w.rng = rand.New(rand.NewPCG(seed, seed))
+	w.nextID++
+	w.spawnProjectile(&projectileSpawn{id: networkID{w.nextID}, motion: projectileMotion{x: targetPos.X - 3, y: targetPos.Y, vx: 300}, shot: projectile{owner: shooter, expires: 10}})
+	w.Step()
+	if body.IsEnabled() != 0 {
+		t.Fatalf("player still enabled after hit, health %d", w.healths.Get(w.byNetworkID[target]).current)
+	}
+	if got := w.rng.Float32(); got != next {
+		t.Fatal("player spawn retried in the same tick")
 	}
 }
 
