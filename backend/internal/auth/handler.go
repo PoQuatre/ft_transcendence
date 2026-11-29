@@ -67,6 +67,18 @@ func apiError(err error) error {
 	}
 }
 
+// verify2FAMailLogin godoc
+// @Summary      Verify email 2FA login token
+// @Description  Validates the one-time email magic-link token against the pending 2FA session and completes authentication by setting the user session cookie.
+// @Tags         Auth
+// @Accept       json
+// @Produce      json
+// @Param        token body auth.TwoFAMailValidateRequest true "Email 2FA verification token"
+// @Success      200 {object} map[string]string "successfully logged in."
+// @Failure      400 {object} map[string]string "invalid request body, invalid token, or expired token"
+// @Failure      401 {object} map[string]string "no pending 2fa login or token does not match pending session"
+// @Failure      500 {object} map[string]string "failed to renew session or internal server error"
+// @Router       /api/auth/2fa/email/verify [post]
 func (h *handler) verify2FAMailLogin(c *echo.Context) error {
 	ctx := c.Request().Context()
 	var req TwoFAMailValidateRequest
@@ -300,7 +312,7 @@ func (h *handler) signup(c *echo.Context) error {
 
 // login godoc
 // @Summary      User login
-// @Description  Authenticates user credentials and sets a session cookie for authenticated requests.
+// @Description  Authenticates user credentials. Sets a session cookie immediately if 2FA is disabled, or creates a temporary 10-minute pending 2FA session and sends a verification challenge when 2FA is enabled.
 // @Tags         Auth
 // @Accept       json
 // @Produce      json
@@ -309,7 +321,7 @@ func (h *handler) signup(c *echo.Context) error {
 // @Failure      400 {object} map[string]string "already logged in, invalid request body, or validation error"
 // @Failure      401 {object} map[string]string "invalid email or password"
 // @Failure      500 {object} map[string]string "failed to renew session or internal server error"
-// @Router       /api/auth/login [post].
+// @Router       /api/auth/login [post]
 func (h *handler) login(c *echo.Context) error {
 	if _, ok := UserID(c.Request().Context()); ok {
 		return echo.NewHTTPError(http.StatusBadRequest, "already logged in")
