@@ -264,7 +264,7 @@ func (h *handler) signup(c *echo.Context) error {
 // @Accept       json
 // @Produce      json
 // @Param        credentials body auth.LoginRequest true "Login credentials"
-// @Success      200 {object} map[string]string "logged in successfully"
+// @Success      200 {object} auth.LoginResponse "Logged in successfully or 2FA challenge required"
 // @Failure      400 {object} map[string]string "already logged in, invalid request body, or validation error"
 // @Failure      401 {object} map[string]string "invalid email or password"
 // @Failure      500 {object} map[string]string "failed to renew session or internal server error"
@@ -283,13 +283,25 @@ func (h *handler) login(c *echo.Context) error {
 		return err
 	}
 
-	userResp, err := h.service.Login(c.Request().Context(), req)
+	res, err := h.service.Login(c.Request().Context(), req)
 	if err != nil {
 		return apiError(err)
 	}
 
 	if err := h.sessionManager.RenewToken(c.Request().Context()); err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "failed to renew session")
+	}
+
+	if res.Requires2FA {
+		h.sessionManager.SetDeadline(c.Request().Context(), time.Now().Add(10*time.Minute))
+		h.sessionManager.Put(c.Request().Context(), "pending_2fa_user_id", res.User.ID)
+		h.sessionManager.Put(c.Request().Context(), "pending_2fa_stay_signed_in", req.StaySignedIn)
+
+		return c.JSON(http.StatusOK, LoginResponse{
+			Message:     "2FA verification required",
+			Requires2FA: true,
+			Method:      res.TwoFAMethod,
+		})
 	}
 
 	lifetime := 24 * time.Hour
@@ -300,9 +312,12 @@ func (h *handler) login(c *echo.Context) error {
 	h.sessionManager.SetDeadline(c.Request().Context(), time.Now().Add(lifetime))
 	h.sessionManager.Put(c.Request().Context(), "stay_signed_in", req.StaySignedIn)
 	h.sessionManager.Put(c.Request().Context(), "last_activity", time.Now().UnixNano())
-	h.sessionManager.Put(c.Request().Context(), "user_id", userResp.ID)
+	h.sessionManager.Put(c.Request().Context(), "user_id", res.User.ID)
 
-	return c.JSON(http.StatusOK, map[string]any{"message": "logged in successfully"})
+	return c.JSON(http.StatusOK, LoginResponse{
+		Message:     "logged in successfully",
+		Requires2FA: false,
+	})
 }
 
 // logout godoc

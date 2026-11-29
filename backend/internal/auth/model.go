@@ -95,3 +95,33 @@ func (t *User) BeforeUpdate(_ context.Context, query *bun.UpdateQuery) error {
 	query.Set("updated_at = current_timestamp")
 	return nil
 }
+
+type User2FA struct {
+	bun.BaseModel `bun:"table:user_2fa,alias:u2fa"`
+
+	UserID          uuid.UUID `bun:",type:uuid,pk"`
+	EmailEnabled    bool      `bun:",notnull,default:false"`
+	TOTPEnabled     bool      `bun:",notnull,default:false"`
+	TOTPSecret      string    `bun:",nullzero"`
+	WebAuthnEnabled bool      `bun:",notnull,default:false"`
+}
+
+//nolint:govet // Field order follows the database column order.
+type Email2FAToken struct {
+	bun.BaseModel `bun:"table:email_2fa_tokens,alias:e2fat"`
+
+	ID        uuid.UUID `bun:",type:uuid,pk,default:gen_random_uuid()"`
+	UserID    uuid.UUID `bun:",type:uuid,notnull"`
+	TokenHash string    `bun:",notnull,unique"`
+	ExpiresAt time.Time `bun:",nullzero,notnull"`
+	CreatedAt time.Time `bun:",nullzero,notnull,default:current_timestamp"`
+}
+
+var _ bun.BeforeAppendModelHook = (*Email2FAToken)(nil)
+
+func (u *Email2FAToken) BeforeAppendModel(_ context.Context, query bun.Query) error {
+	if _, ok := query.(*bun.InsertQuery); ok && u.ExpiresAt.IsZero() {
+		u.ExpiresAt = time.Now().Add(10 * time.Minute)
+	}
+	return nil
+}

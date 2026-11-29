@@ -84,6 +84,9 @@ var deleteMailTemplate string
 //go:embed exportMail.html
 var exportMailTemplate string
 
+//go:embed mail2FALogin.html
+var login2FAMailTemplate string
+
 func createForgotPasswordMail(resetURL string) string {
 	strRep := fmt.Sprintf(passwordMailTemplate, resetURL, resetURL, resetURL)
 	return strRep
@@ -104,6 +107,22 @@ func createExportMail(username string) string {
 	utcTime := time.Now().UTC().Format("02-01-2006 15:04:05")
 	strRep := fmt.Sprintf(exportMailTemplate, username, utcTime)
 	return strRep
+}
+
+func create2FALoginMail(username, twoFAURL string) string {
+	strRep := fmt.Sprintf(login2FAMailTemplate, username, twoFAURL, twoFAURL, twoFAURL)
+	return strRep
+}
+
+func (s *Service) Send2FAEmailLogin(ctx context.Context, user *User, rawToken string) error {
+	url := "https://localhost:8443/2fa/verify?token=" + rawToken
+	mailContent := create2FALoginMail(user.Username, url)
+
+	// remplacer transcendence@transcendence par le vrai mail une fois quon a un mail bien setup
+	if err := SendMail(ctx, user.Email, "transcendence@transcendence.com", "Forgot Password - ft_transcendence", mailContent); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (s *Service) SendExportMail(ctx context.Context, user *User) error {
@@ -280,6 +299,12 @@ func (s *Service) SignUp(ctx context.Context, req SignupRequest) (*UserResponse,
 	if err != nil {
 		return nil, err
 	}
+	_, err = s.repo.CreateUser2FA(ctx, createdUser.ID)
+	if err != nil {
+		// Avoids incomplete user profiles by deleting user upon failure when adding to 2fa table.
+		s.repo.DeleteUser(ctx, createdUser.ID)
+		return nil, err
+	}
 	return toUserResponse(createdUser), nil
 }
 
@@ -294,9 +319,13 @@ func dummyCompare(password string) {
 	}
 }
 
-func (s *Service) Login(ctx context.Context, req LoginRequest) (
-	*UserResponse, error,
-) {
+type LoginResult struct {
+	User        *UserResponse
+	Requires2FA bool
+	TwoFAMethod string // "email", "totp", "webauthn"
+}
+
+func (s *Service) Login(ctx context.Context, req LoginRequest) (*LoginResult, error) {
 	req.Email = strings.TrimSpace(strings.ToLower(req.Email))
 
 	if req.Email == "" || req.Password == "" {
@@ -312,7 +341,39 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (
 		return nil, ErrInvalidCredentials
 	}
 
-	return toUserResponse(user), nil
+	user2fa, err := s.repo.GetUser2FA(ctx, user.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	if user2fa != nil && user2fa.EmailEnabled {
+		rawToken, err := generateSecret()
+		if err != nil {
+			return nil, err
+		}
+		token := &Email2FAToken{
+			UserID:    user.ID,
+			TokenHash: hashSecret(rawToken),
+		}
+		if _, err := s.repo.CreateEmail2FAToken(ctx, token); err != nil {
+			return nil, err
+		}
+
+		if err := s.Send2FAEmailLogin(ctx, user, rawToken); err != nil {
+			return nil, err
+		}
+
+		return &LoginResult{
+			User:        toUserResponse(user),
+			Requires2FA: true,
+			TwoFAMethod: "email",
+		}, nil
+	}
+
+	return &LoginResult{
+		User:        toUserResponse(user),
+		Requires2FA: false,
+	}, nil
 }
 
 func (s *Service) GetUserByID(ctx context.Context, id uuid.UUID) (*UserResponse, error) {
