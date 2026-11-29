@@ -94,7 +94,7 @@ func (w *World) updatePlayerSpawns() {
 	players := w.movementFilter.Query()
 	for players.Next() {
 		body, input, movement := players.Get()
-		if body.body.IsEnabled() == 0 {
+		if body.body.IsEnabled() == 0 && w.Tick >= movement.respawnTick {
 			w.spawnPlayer(body.body, movement.spawnVelocity)
 			if body.body.IsEnabled() != 0 {
 				if input.dashWaiting && input.hasInput && w.Tick-input.inputTick <= TickRate/2 && !input.dashPending {

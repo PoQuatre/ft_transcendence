@@ -56,6 +56,7 @@ type State struct {
 
 type Stats struct {
 	Kills, DestroyedResources, Deaths, XP, MaxXP int64
+	KillerID                                     uint32
 }
 
 type World struct {
@@ -206,6 +207,13 @@ func (w *World) PlayerStats(id uint32) Stats {
 		return *stats
 	}
 	return Stats{}
+}
+
+func (w *World) PlayerAlive(id uint32) bool {
+	physicsMu.Lock()
+	defer physicsMu.Unlock()
+	entity, ok := w.byNetworkID[id]
+	return ok && w.players.HasAll(entity) && w.bodies.Get(entity).body.IsEnabled() != 0
 }
 
 func (w *World) RemovePlayer(id uint32) {

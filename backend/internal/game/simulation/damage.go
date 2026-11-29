@@ -32,12 +32,13 @@ func (w *World) damageEntity(entity ecs.Entity, owner uint32) {
 		if stats := w.stats[w.networkIDs.Get(entity).value]; stats != nil {
 			stats.Deaths++
 			stats.XP = 0
+			stats.KillerID = owner
 		}
 		hp.current = 100
 		body := w.bodies.Get(entity).body
 		movement := w.movements.Get(entity)
 		movement.spawnVelocity = body.GetLinearVelocity()
+		movement.respawnTick = w.Tick + TickRate*5
 		body.Disable()
-		w.spawnPlayer(body, movement.spawnVelocity)
 	}
 }

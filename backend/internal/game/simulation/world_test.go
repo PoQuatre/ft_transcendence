@@ -72,10 +72,10 @@ func TestMatchStatsTrackFinalBlowsAndResetXP(t *testing.T) {
 	for range 4 {
 		w.damageEntity(w.byNetworkID[b], a)
 	}
-	if got := w.PlayerStats(a); got != (Stats{Kills: 2, DestroyedResources: 1, Deaths: 1, XP: 5, MaxXP: 6}) {
+	if got := w.PlayerStats(a); got != (Stats{Kills: 2, DestroyedResources: 1, Deaths: 1, XP: 5, MaxXP: 6, KillerID: b}) {
 		t.Fatalf("player A stats = %+v", got)
 	}
-	if got := w.PlayerStats(b); got != (Stats{Kills: 1, Deaths: 2, MaxXP: 5}) {
+	if got := w.PlayerStats(b); got != (Stats{Kills: 1, Deaths: 2, MaxXP: 5, KillerID: a}) {
 		t.Fatalf("player B stats = %+v", got)
 	}
 }
@@ -515,6 +515,16 @@ func TestPlayerDamageRespawnsAtRandomClearPosition(t *testing.T) {
 	for range 4 {
 		w.damageEntity(entity, 0)
 	}
+	for range TickRate*5 - 1 {
+		w.Step()
+	}
+	if w.PlayerAlive(id) {
+		t.Fatal("player respawned before five seconds")
+	}
+	w.Step()
+	if !w.PlayerAlive(id) {
+		t.Fatal("player did not respawn after five seconds")
+	}
 	if got := w.healths.Get(entity).current; got != 100 {
 		t.Fatalf("respawn health = %d, want 100", got)
 	}
@@ -581,6 +591,9 @@ func TestPlayerSpawnRetriesWhenBlocked(t *testing.T) {
 				}
 			}
 			w.RemovePlayer(blockers[len(blockers)-1])
+			if respawn {
+				w.Tick = TickRate*5 - 1
+			}
 			w.rng = rand.New(rand.NewPCG(seed, seed))
 			w.Step()
 			if body.IsEnabled() == 0 || stateByID(t, w, id).Health != 100 {
@@ -675,7 +688,7 @@ func TestBlockedDeathRespawnWaitsUntilNextTick(t *testing.T) {
 		blocker.SetTransform(pos, box2d.Rot{C: 1})
 		blocker.SetType(box2d.StaticBody)
 	}
-	next := positions.Float32()
+	next := rand.New(rand.NewPCG(seed, seed)).Float32()
 	w.rng = rand.New(rand.NewPCG(seed, seed))
 	w.nextID++
 	w.spawnProjectile(&projectileSpawn{id: networkID{w.nextID}, motion: projectileMotion{x: targetPos.X - 3, y: targetPos.Y, vx: 300}, shot: projectile{owner: shooter, expires: 10}})

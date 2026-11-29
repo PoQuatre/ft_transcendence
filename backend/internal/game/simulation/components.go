@@ -26,6 +26,7 @@ type playerInput struct {
 
 type movement struct {
 	spawnVelocity box2d.Vec2
+	respawnTick   uint32
 	lastDash      uint32
 	dashUntil     uint32
 	dashX, dashY  float32
