@@ -69,6 +69,12 @@ type MatchExport struct {
 	MaxXP              int64     `json:"max_xp"`
 }
 
+type TwoFAData struct {
+	EmailEnabled    bool `json:"email_enabled"`
+	TOTPEnabled     bool `json:"totp_enabled"`
+	WebAuthnEnabled bool `json:"web_authn"`
+}
+
 type DataExport struct {
 	ID                     string          `json:"id" example:"a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"`
 	Username               string          `json:"username" example:"Great_player"`
@@ -79,6 +85,7 @@ type DataExport struct {
 	Messages               []MessageExport `json:"messages"`
 	Matches                []MatchExport   `json:"matches"`
 	Verified               bool            `json:"verified" example:"true"`
+	TwoFA                  TwoFAData       `json:"2fa"`
 }
 
 type LoginResponse struct {

@@ -65,6 +65,7 @@ type Repository interface {
 	GetEmail2FATokenByUserID(ctx context.Context, userID uuid.UUID) (*Email2FAToken, error)
 	GetEmail2FAToken(ctx context.Context, tokenHash string) (*Email2FAToken, error)
 	DeleteEmail2FAToken(ctx context.Context, tokenID uuid.UUID) error
+	DeleteEmail2FATokenByUserID(ctx context.Context, userID uuid.UUID) error
 
 	GetUser2FA(ctx context.Context, userID uuid.UUID) (*User2FA, error)
 	CreateUser2FA(ctx context.Context, userID uuid.UUID) (*User2FA, error)
@@ -542,6 +543,14 @@ func (r *bunRepository) GetEmail2FAToken(ctx context.Context, tokenHash string) 
 		return nil, err
 	}
 	return token, nil
+}
+
+func (r *bunRepository) DeleteEmail2FATokenByUserID(ctx context.Context, userID uuid.UUID) error {
+	_, err := r.db.NewDelete().
+		Model((*Email2FAToken)(nil)).
+		Where("user_id = ?", userID).
+		Exec(ctx)
+	return err
 }
 
 func (r *bunRepository) DeleteEmail2FAToken(ctx context.Context, tokenID uuid.UUID) error {

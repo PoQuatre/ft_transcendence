@@ -429,6 +429,10 @@ func (s *Service) DeleteAccount(ctx context.Context, userID uuid.UUID, password 
 	if err != nil {
 		return err
 	}
+	err = s.repo.DeleteEmail2FATokenByUserID(ctx, userID)
+	if err != nil {
+		return err
+	}
 	err = s.repo.DeletePasswordTokenFromUserID(ctx, userID)
 	if err != nil {
 		return err
@@ -446,6 +450,10 @@ func (s *Service) DeleteAccount(ctx context.Context, userID uuid.UUID, password 
 		return err
 	}
 	err = s.repo.DeleteAPIKey(ctx, userID)
+	if err != nil {
+		return err
+	}
+	err = s.repo.DeleteUser2FA(ctx, userID)
 	if err != nil {
 		return err
 	}
@@ -577,6 +585,10 @@ func (s *Service) GetDataFromUser(ctx context.Context, userID uuid.UUID) (*DataE
 	if err != nil {
 		return nil, err
 	}
+	activated2FAMethods, err := s.repo.GetUser2FA(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
 	err = s.sendExportMail(ctx, user)
 	if err != nil {
 		return nil, err
@@ -591,5 +603,10 @@ func (s *Service) GetDataFromUser(ctx context.Context, userID uuid.UUID) (*DataE
 	userData.FriendRequestsReceived = friendRequestsReceived
 	userData.Messages = friendMessages
 	userData.Matches = matches
+	userData.TwoFA = TwoFAData{
+		EmailEnabled:    activated2FAMethods.EmailEnabled,
+		TOTPEnabled:     activated2FAMethods.TOTPEnabled,
+		WebAuthnEnabled: activated2FAMethods.WebAuthnEnabled,
+	}
 	return userData, nil
 }
