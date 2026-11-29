@@ -453,20 +453,73 @@ export async function verifyTotpTwoFactor(code: string): Promise<AuthResult> {
 
 // GET /api/auth/2fa -> 200 { email_enabled, totp_enabled, web_authn }
 // (réservé aux comptes dont l'email est vérifié).
-export async function getEmailTwoFactor(): Promise<
-  { ok: true; enabled: boolean } | Extract<AuthResult, { ok: false }>
+export type TwoFactorState = { email: boolean; totp: boolean };
+
+export async function getTwoFactor(): Promise<
+  ({ ok: true } & TwoFactorState) | Extract<AuthResult, { ok: false }>
 > {
   const result = await getAuthenticated('/api/auth/2fa');
   if (!result.ok) return result;
   const body = result.data;
+  const isOn = (key: string) =>
+    !!body &&
+    typeof body === 'object' &&
+    (body as Record<string, unknown>)[key] === true;
+  return { ok: true, email: isOn('email_enabled'), totp: isOn('totp_enabled') };
+}
+
+// Secret TOTP en attente de confirmation. url (otpauth://…) devient le QR
+// code ; secret sert à la saisie manuelle dans l'application.
+export type TotpSecret = { secret: string; url: string };
+
+// Activation TOTP, étape 1 : POST /api/auth/2fa/totp/setup -> 200
+// { secret, url }. Le backend enregistre un nouveau secret, encore inactif.
+export async function setupTotp(): Promise<
+  ({ ok: true } & TotpSecret) | Extract<AuthResult, { ok: false }>
+> {
+  const result = await requestAuthenticated('POST', '/api/auth/2fa/totp/setup');
+  if (!result.ok) return result;
+  const body = result.data;
+  if (
+    body &&
+    typeof body === 'object' &&
+    'secret' in body &&
+    typeof body.secret === 'string' &&
+    'url' in body &&
+    typeof body.url === 'string'
+  ) {
+    return { ok: true, secret: body.secret, url: body.url };
+  }
   return {
-    ok: true,
-    enabled:
-      !!body &&
-      typeof body === 'object' &&
-      'email_enabled' in body &&
-      body.email_enabled === true,
+    ok: false,
+    title: 'Uplink lost',
+    message: 'Réponse inattendue du serveur, réessaie.',
   };
+}
+
+const NO_TOTP_SETUP: Extract<AuthResult, { ok: false }> = {
+  ok: false,
+  title: 'Setup expired',
+  message: "Aucun QR code en attente : relance l'activation.",
+};
+
+// Activation TOTP, étape 2 : POST /api/auth/2fa/totp/confirm { code } -> 200,
+// la connexion demandera désormais le code. Code faux : 400 "invalid email or
+// password" ; 404 "user not found" si aucun secret n'attend de confirmation.
+export async function confirmTotp(code: string): Promise<AuthResult> {
+  const reply = await call('POST', '/api/auth/2fa/totp/confirm', { code });
+  if (reply?.message === 'invalid email or password') return WRONG_TOTP_CODE;
+  if (reply?.message === 'user not found') return NO_TOTP_SETUP;
+  const result = toResult(reply);
+  if (!result.ok) await refreshSession();
+  return result;
+}
+
+// DELETE /api/auth/2fa/totp -> 200 : le secret est effacé et la connexion ne
+// demande plus le code de l'application.
+export async function disableTotp(): Promise<AuthResult> {
+  const result = await requestAuthenticated('DELETE', '/api/auth/2fa/totp');
+  return result.ok ? { ok: true } : result;
 }
 
 const WRONG_PASSWORD: Extract<AuthResult, { ok: false }> = {

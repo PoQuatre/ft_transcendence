@@ -10,25 +10,25 @@ import {
   PasswordInput,
   Switch,
 } from '~/components/ui';
-import {
-  type AuthUser,
-  getEmailTwoFactor,
-  setEmailTwoFactor,
-} from '~/lib/auth';
+import { type AuthUser, getTwoFactor, setEmailTwoFactor } from '~/lib/auth';
 
 import { type Feedback, FIELD_LABEL, FormFeedback, text } from './form';
+import { TotpSetup } from './TotpSetup';
 
 export type TwoFactorFormProps = { user: AuthUser };
 
-// Onglet OPERATOR : double authentification par email. Une fois activée, la
-// connexion envoie un lien par mail au lieu d'ouvrir la session tout de suite.
-// L'activer ou la couper demande le mot de passe du compte.
+// Onglet OPERATOR : double authentification.
+// EMAIL LINK : la connexion envoie un lien par mail au lieu d'ouvrir la
+// session tout de suite. L'activer ou la couper demande le mot de passe.
+// AUTHENTICATOR APP (TotpSetup) : la connexion demande le code de
+// l'application. Si les deux sont actives, le backend demande le code.
 export const TwoFactorForm: Component<TwoFactorFormProps> = (props) => {
   const [feedback, setFeedback] = createSignal<Feedback>();
   const [dialogFeedback, setDialogFeedback] = createSignal<Feedback>();
   const [pending, setPending] = createSignal(false);
   // État lu sur GET /api/auth/2fa, puis le dernier choix enregistré.
   const [enabled, setEnabled] = createSignal(false);
+  const [totpEnabled, setTotpEnabled] = createSignal(false);
   // Choix qui attend le mot de passe : true pour activer, false pour couper.
   const [asking, setAsking] = createSignal<boolean>();
   const verified = () => props.user.verified !== false;
@@ -36,8 +36,10 @@ export const TwoFactorForm: Component<TwoFactorFormProps> = (props) => {
   onSettled(() => {
     // La route est réservée aux emails vérifiés : sinon l'option reste éteinte.
     if (!verified()) return;
-    void getEmailTwoFactor().then((result) => {
-      if (result.ok) setEnabled(result.enabled);
+    void getTwoFactor().then((result) => {
+      if (!result.ok) return;
+      setEnabled(result.email);
+      setTotpEnabled(result.totp);
     });
   });
 
@@ -116,6 +118,21 @@ export const TwoFactorForm: Component<TwoFactorFormProps> = (props) => {
           }}
         />
       </div>
+      <TotpSetup
+        enabled={totpEnabled()}
+        verified={verified()}
+        onStart={() => setFeedback(undefined)}
+        onChange={(next, result) => {
+          setTotpEnabled(next);
+          setFeedback(result);
+        }}
+      />
+      <Show when={enabled() && totpEnabled()}>
+        <p class="font-body-sm text-body-sm text-text-muted">
+          Les deux options sont actives : la connexion demande le code de
+          l'application, pas le lien par mail.
+        </p>
+      </Show>
 
       <Dialog
         open={asking() !== undefined}
