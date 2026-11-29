@@ -117,7 +117,11 @@ func (h *handler) updateEmail2FA(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
 	}
 
-	if err := h.service.SetEmail2FA(ctx, userID, req.Enabled); err != nil {
+	if err := h.validator.Validate(&req); err != nil {
+		return apiError(err)
+	}
+
+	if err := h.service.SetEmail2FA(ctx, userID, req.Enabled, req.Password); err != nil {
 		return apiError(err)
 	}
 

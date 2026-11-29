@@ -99,5 +99,6 @@ type TwoFAMailValidateRequest struct {
 }
 
 type UpdateEmail2FARequest struct {
-	Enabled bool `json:"enabled" example:"true"`
+	Password string `json:"password" validate:"required" example:"Y0urP4ssword?"`
+	Enabled  bool   `json:"enabled"  example:"true"`
 }

@@ -611,7 +611,7 @@ func (s *Service) GetDataFromUser(ctx context.Context, userID uuid.UUID) (*DataE
 	return userData, nil
 }
 
-func (s *Service) SetEmail2FA(ctx context.Context, userID uuid.UUID, enabled bool) error {
+func (s *Service) SetEmail2FA(ctx context.Context, userID uuid.UUID, enabled bool, password string) error {
 	if enabled {
 		user, err := s.repo.GetUserByID(ctx, userID)
 		if err != nil {
@@ -619,6 +619,9 @@ func (s *Service) SetEmail2FA(ctx context.Context, userID uuid.UUID, enabled boo
 		}
 		if !user.Verified {
 			return ErrEmailNotValidated
+		}
+		if err = bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)); err != nil {
+			return ErrInvalidCredentials
 		}
 	}
 
