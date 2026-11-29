@@ -99,7 +99,9 @@ void Simulation::create_player_tank(Tank &tank, Transform transform, Color col)
 
 Transform *Simulation::get_player_transform()
 {
-    return &registry_.get<Transform>(player_tank_);
+    return registry_.valid(player_tank_)
+        ? registry_.try_get<Transform>(player_tank_)
+        : nullptr;
 }
 
 void Simulation::fire_player_tank()

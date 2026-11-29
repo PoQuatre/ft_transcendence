@@ -18,23 +18,19 @@
 #include <numbers>
 #include <unordered_set>
 
-#ifdef __EMSCRIPTEN__
+#include "game/colors.hpp"
 #include "game/protocol/schemas/packet_ids_generated.h"
 #include "game/protocol/schemas/state_generated.h"
-#endif
-
-#include "game/colors.hpp"
 #include "game/renderer.hpp"
 #include "glm/geometric.hpp"
 
 namespace game::core {
 
-#ifdef __EMSCRIPTEN__
-
 void App::sync_world(
     const protocol::WorldDelta *delta, entt::registry *registry)
 {
     std::unordered_set<std::uint32_t> present;
+    simulation_.set_player(entt::null);
 
     for (const auto *state : *delta->upserts()) {
         present.insert(state->id());
@@ -125,7 +121,8 @@ void App::sync_world(
                 });
         }
 
-        if (state->id() == delta->local_entity_id())
+        if (state->id() == delta->local_entity_id()
+            && state->kind() == protocol::EntityKind::Tank)
             simulation_.set_player(entity);
     }
 
@@ -159,13 +156,6 @@ void App::receive_frame(const protocol::Frame &frame)
         && static_cast<std::int32_t>(delta->snapshot_id() - snapshot_id_) <= 0)
         return;
 
-    bool has_local = false;
-    for (const auto *state : *delta->upserts())
-        has_local |= state->id() == delta->local_entity_id()
-            && state->kind() == protocol::EntityKind::Tank;
-    if (!has_local)
-        return;
-
     auto *registry = simulation_.get_registry();
     if (!synced_ || frame.session_generation != generation_) {
         registry->clear();
@@ -178,6 +168,7 @@ void App::receive_frame(const protocol::Frame &frame)
     sync_world(delta, registry);
 }
 
+#ifdef __EMSCRIPTEN__
 void App::send_input()
 {
     if (!synced_)
@@ -243,6 +234,8 @@ bool App::should_quit()
 void App::update_player()
 {
     auto *player_transform = this->simulation_.get_player_transform();
+    if (!player_transform)
+        return;
     auto &player_acc = player_transform->acc;
     glm::vec2 dir(0);
     float speed = 5000.F;

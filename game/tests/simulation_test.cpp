@@ -14,4 +14,21 @@
 
 #include "game/simulation.hpp"
 
-TEST_CASE("tests will be added later") { CHECK(true); }
+TEST_CASE("player transform is absent while waiting to spawn")
+{
+    game::simulation::Simulation simulation;
+    CHECK(simulation.get_player_transform() == nullptr);
+
+    auto *registry = simulation.get_registry();
+    auto player = registry->create();
+    registry->emplace<game::simulation::Transform>(player);
+    simulation.set_player(player);
+    CHECK(simulation.get_player_transform() != nullptr);
+
+    registry->destroy(player);
+    CHECK(simulation.get_player_transform() == nullptr);
+    player = registry->create();
+    registry->emplace<game::simulation::Transform>(player);
+    simulation.set_player(player);
+    CHECK(simulation.get_player_transform() != nullptr);
+}

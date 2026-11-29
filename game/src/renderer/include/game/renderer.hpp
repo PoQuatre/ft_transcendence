@@ -42,7 +42,8 @@ private:
     void draw_ui(simulation::Simulation &sim);
     void draw_player_status(simulation::Simulation &sim);
 
-    Camera2D camera_;
+    Camera2D camera_ { };
+    bool camera_tracking_ = false;
 
     static constexpr uint8_t tank_teams_count = 4;
 
