@@ -1,5 +1,6 @@
 import { Title } from '@solidjs/meta';
 import { useNavigate } from '@solidjs/router';
+import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, For, Show } from 'solid-js';
 
 import { IdentityCard } from '~/components/profile/IdentityCard';
@@ -11,6 +12,7 @@ import {
   Pager,
   PANEL,
   PanelHeading,
+  verifyEmail,
 } from '~/components/profile/shared';
 import { Avatar, Badge } from '~/components/ui';
 import { ArenaBackground } from '~/layout/ArenaBackground';
@@ -25,14 +27,15 @@ type FriendsResult = Awaited<ReturnType<typeof listFriends>>;
 // Les messages de lib/auth.ts sont en français (partagés par toute l'app) :
 // la page profil affiche sa propre version anglaise, à partir du titre.
 const FRIENDS_ERROR_MESSAGES: Record<string, string> = {
-  'Email not verified': 'Verify your email in the settings to use friends.',
   'Access denied': 'Your session has expired, please log in again.',
   'Module offline': 'This feature is not available on the server yet.',
   'Uplink lost': 'Could not reach the server, please try again later.',
 };
 
-const friendsErrorMessage = (title: string) =>
-  FRIENDS_ERROR_MESSAGES[title] ?? 'Could not load your friends list.';
+const friendsErrorMessage = (title: string): JSX.Element =>
+  title === 'Email not verified'
+    ? verifyEmail('use friends')
+    : (FRIENDS_ERROR_MESSAGES[title] ?? 'Could not load your friends list.');
 
 // Profil du pilote connecté : son identité et sa liste d'amis. Chaque ami
 // renvoie vers son profil public (/profile/:username), qui reste accessible
@@ -102,9 +105,15 @@ export default function Profile() {
                   <Show
                     when={user().verified}
                     fallback={
-                      <Badge variant="warning" class="whitespace-nowrap">
-                        ! EMAIL NOT VERIFIED
-                      </Badge>
+                      <a
+                        href={paths.settings()}
+                        title="Verify your email in the settings"
+                        class={cn('rounded-sm no-underline', FOCUS_PRIMARY)}
+                      >
+                        <Badge variant="warning" class="whitespace-nowrap">
+                          ! EMAIL NOT VERIFIED
+                        </Badge>
+                      </a>
                     }
                   >
                     <Badge variant="success" class="whitespace-nowrap">

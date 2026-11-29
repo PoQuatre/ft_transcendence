@@ -3,6 +3,7 @@ import { Show } from 'solid-js';
 
 import { Alert, AlertDescription, AlertTitle, Button } from '~/components/ui';
 import { cn } from '~/lib/utils';
+import { paths } from '~/router';
 
 // Éléments communs aux sections de la page profil.
 
@@ -54,10 +55,26 @@ export const FOCUS_PRIMARY =
 export const initials = (name: string) => name.slice(0, 2).toUpperCase();
 
 // Feedback : toujours une icône + un libellé (charte).
+// Même lien vers les settings que l'overlay des amis.
+export function verifyEmail(purpose: string) {
+  return (
+    <>
+      Verify your email in the{' '}
+      <a
+        href={paths.settings()}
+        class="font-bold text-accent-primary underline-offset-4 hover:underline"
+      >
+        settings
+      </a>{' '}
+      to {purpose}.
+    </>
+  );
+}
+
 export function Notice(props: {
   variant: 'warning' | 'destructive' | 'cyan';
   title?: string;
-  message: string;
+  message: JSX.Element;
 }) {
   return (
     <Alert variant={props.variant}>

@@ -1,4 +1,4 @@
-import { cleanup, render } from '@solidjs/testing-library';
+import { cleanup, render, within } from '@solidjs/testing-library';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 const navigate = vi.fn<(to: string, options?: object) => void>();
@@ -6,6 +6,7 @@ vi.mock('@solidjs/router', () => ({ useNavigate: () => navigate }));
 vi.mock('~/router', () => ({
   paths: {
     login: () => '/login',
+    settings: () => '/settings',
     profile: (username?: string) =>
       username ? `/profile/${encodeURIComponent(username)}` : '/profile',
   },
@@ -97,9 +98,16 @@ describe('<Profile />', () => {
     setCurrentUser({ ...me, verified: false });
     const view = render(() => <Profile />);
 
-    expect(await view.findByText('Email not verified')).toBeInTheDocument();
+    const friends = within(
+      await view.findByRole('region', { name: 'Friends' }),
+    );
+    await friends.findByText('Email not verified');
+    expect(friends.getByRole('link', { name: 'settings' })).toHaveAttribute(
+      'href',
+      '/settings',
+    );
     expect(
-      view.getByText('Verify your email in the settings to use friends.'),
-    ).toBeInTheDocument();
+      view.getByRole('link', { name: '! EMAIL NOT VERIFIED' }),
+    ).toHaveAttribute('href', '/settings');
   });
 });
