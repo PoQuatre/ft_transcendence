@@ -68,4 +68,54 @@ describe('quick play lobby', () => {
     expect(second.send).toHaveBeenCalledTimes(2);
     view.unmount();
   });
+
+  test('shows the round results, then hides them when the countdown ends', async () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const channel = new Channel();
+    setChannels({ control: channel as unknown as RTCDataChannel });
+    const view = render(() => <GamePage />);
+    channel.open();
+    const players = [
+      { id: '1', username: 'Alice', kills: 2, shapes: 10, xp: 20 },
+      { id: '2', username: 'Bob', kills: 5, shapes: 12, xp: 37 },
+    ];
+    channel.message({
+      type: 'LobbyState',
+      lobbyId: 'room',
+      selfId: '1',
+      players,
+    });
+    channel.message({
+      type: 'MatchEnded',
+      winnerId: '2',
+      nextRoundMs: 10_000,
+      players,
+    });
+
+    const results = await view.findByRole('region', { name: 'Bob wins' });
+    expect(results).toHaveTextContent('You finished #2 of 2');
+    expect(view.getAllByRole('row')[1]).toHaveTextContent('Bob');
+
+    now.mockReturnValue(10_000);
+    await waitFor(() =>
+      expect(view.queryByRole('region', { name: 'Bob wins' })).toBeNull(),
+    );
+    now.mockRestore();
+    view.unmount();
+  });
+
+  test('shows no winner when nobody scored', async () => {
+    const channel = new Channel();
+    setChannels({ control: channel as unknown as RTCDataChannel });
+    const view = render(() => <GamePage />);
+    channel.open();
+    const players = [{ id: '1', username: 'Alice' }];
+    channel.message({ type: 'LobbyState', lobbyId: 'room', players });
+    channel.message({ type: 'MatchEnded', winnerId: '', players });
+
+    expect(
+      await view.findByRole('region', { name: 'No winner' }),
+    ).not.toHaveTextContent('WINNER');
+    view.unmount();
+  });
 });
