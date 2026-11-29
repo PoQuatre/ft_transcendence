@@ -23,6 +23,9 @@ func (s *Server) simulate() {
 		case <-ticker.C:
 			s.mu.Lock()
 			for _, room := range s.lobbies {
+				if !room.advance(time.Now()) {
+					continue
+				}
 				room.world.Step()
 				if room.world.Tick%3 == 0 {
 					room.states = room.world.AppendStates(room.states[:0])
@@ -70,11 +73,43 @@ func (s *Server) input(peer *pion.PeerConnection, message pion.DataChannelMessag
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p := s.players[peer]
-	if p != nil && p.lobby != nil && p.generation == frame.SessionGeneration {
+	if p != nil && p.lobby != nil && !p.lobby.postGame && time.Now().Before(p.lobby.deadline) && p.generation == frame.SessionGeneration {
 		for _, in := range inputs[:count] {
 			p.lobby.world.SetInput(p.entityID, in)
 		}
 	}
+}
+
+// Called with s.mu held.
+func (room *lobby) advance(now time.Time) bool {
+	if now.Before(room.deadline) {
+		return !room.postGame
+	}
+	if !room.postGame {
+		room.postGame = true
+		room.deadline = room.deadline.Add(10 * time.Second)
+		// TODO: Send the finished game's leaderboard over the control channel.
+		if now.Before(room.deadline) {
+			return false
+		}
+	}
+	if room.world != nil {
+		room.world.Close()
+		room.world = nil
+	}
+	room.world = simulation.New()
+	if room.world == nil {
+		slog.Error("could not create world for next game")
+		room.deadline = now.Add(time.Second)
+		return false
+	}
+	for _, p := range room.players {
+		p.entityID = room.world.AddPlayer()
+		p.generation++
+	}
+	room.postGame = false
+	room.deadline = now.Add(gameDuration)
+	return true
 }
 
 func snapshot(tick uint32, p *player, states []simulation.State) []byte {

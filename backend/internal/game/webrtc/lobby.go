@@ -3,12 +3,15 @@ package webrtc
 import (
 	"encoding/json"
 	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
 	pion "github.com/pion/webrtc/v4"
 
 	"github.com/PoQuatre/ft_transcendence/backend/internal/game/simulation"
 )
+
+const gameDuration = 5 * time.Minute
 
 // Identity is obtained from the authenticated signaling request, never from a client message.
 type Identity struct {
@@ -28,10 +31,12 @@ type player struct {
 }
 
 type lobby struct {
-	id      string
-	players []*player
-	world   *simulation.World
-	states  []simulation.State
+	deadline time.Time
+	id       string
+	players  []*player
+	world    *simulation.World
+	states   []simulation.State
+	postGame bool
 }
 
 type controlMessage struct {
@@ -78,7 +83,7 @@ func (s *Server) control(peer *pion.PeerConnection, channel *pion.DataChannel, m
 					sendControl(channel, map[string]any{"type": "Error", "error": "could not create lobby"})
 					return
 				}
-				room = &lobby{id: id.String(), world: simulation.New()}
+				room = &lobby{id: id.String(), world: simulation.New(), deadline: time.Now().Add(gameDuration)}
 				if room.world == nil {
 					sendControl(channel, map[string]any{"type": "Error", "error": "game capacity reached"})
 					return
@@ -88,7 +93,11 @@ func (s *Server) control(peer *pion.PeerConnection, channel *pion.DataChannel, m
 			room.players = append(room.players, p)
 			p.lobby = room
 			p.generation++
-			p.entityID = room.world.AddPlayer()
+			if !room.postGame && time.Now().Before(room.deadline) {
+				p.entityID = room.world.AddPlayer()
+			} else {
+				p.entityID = 0
+			}
 			s.broadcast(room)
 		} else {
 			sendState(channel, p.lobby)
@@ -139,6 +148,7 @@ func (s *Server) broadcast(room *lobby) {
 }
 
 func sendState(channel *pion.DataChannel, room *lobby) {
+	// TODO: Send each player's XP, kills, shapes destroyed, and remaining time over the control channel.
 	sendControl(channel, map[string]any{"type": "LobbyState", "lobbyId": room.id, "players": room.players})
 }
 

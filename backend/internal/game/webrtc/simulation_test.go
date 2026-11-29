@@ -124,6 +124,8 @@ func TestQuickPlayReceivesWorldState(t *testing.T) {
 		t.Fatal("quick play received no world state")
 	}
 	timeout := time.After(5 * time.Second)
+	var oldGeneration byte
+shot:
 	for {
 		select {
 		case packet := <-packets:
@@ -135,11 +137,31 @@ func TestQuickPlayReceivesWorldState(t *testing.T) {
 			for i := range delta.UpsertsLength() {
 				var entity wire.EntityState
 				if delta.Upserts(&entity, i) && entity.Kind() == wire.EntityKindProjectile {
-					return
+					oldGeneration = frame.SessionGeneration
+					break shot
 				}
 			}
 		case <-timeout:
 			t.Fatal("shot was not replicated")
+		}
+	}
+	server.mu.Lock()
+	server.lobbies[0].deadline = time.Now().Add(-11 * time.Second)
+	server.mu.Unlock()
+	timeout = time.After(5 * time.Second)
+	for {
+		select {
+		case packet := <-packets:
+			frame, ok := protocol.ParseMessage(protocol.ChannelState, packet)
+			if ok && frame.SessionGeneration == oldGeneration+1 {
+				delta := wire.GetRootAsWorldDelta(frame.Payload, 0)
+				if !delta.FullState() || delta.LocalEntityId() == 0 || delta.UpsertsLength() != 21 {
+					t.Fatal("restart snapshot is not a fresh world")
+				}
+				return
+			}
+		case <-timeout:
+			t.Fatal("no new-generation snapshot after restart")
 		}
 	}
 }
@@ -272,14 +294,36 @@ func TestInputRequiresCurrentLobbyGeneration(t *testing.T) {
 	if playerInputID(p) != 5 {
 		t.Fatal("ignored current generation")
 	}
+	p.lobby.deadline = time.Now().Add(-time.Second)
 	s.mu.Unlock()
+	wire.GetRootAsPlayerInput(message[2:], 0).MutateFirstInputId(6)
+	s.input(peer, pion.DataChannelMessage{Data: message})
+	s.mu.Lock()
+	p.lobby.world.Step()
+	got := playerInputID(p)
+	s.mu.Unlock()
+	if got != 5 {
+		t.Fatal("accepted input after game deadline")
+	}
+	s.mu.Lock()
+	p.lobby.postGame = true
+	p.lobby.deadline = time.Now().Add(10 * time.Second)
+	s.mu.Unlock()
+	s.input(peer, pion.DataChannelMessage{Data: message})
+	s.mu.Lock()
+	p.lobby.world.Step()
+	got = playerInputID(p)
+	s.mu.Unlock()
+	if got != 5 {
+		t.Fatal("accepted input during post-game wait")
+	}
 }
 
 func TestInputProcessesBatchDashEdge(t *testing.T) {
 	w := simulation.NewWithSeed(42)
 	defer w.Close()
 	peer := &pion.PeerConnection{}
-	p := &player{lobby: &lobby{world: w}, entityID: w.AddPlayer(), generation: 1}
+	p := &player{lobby: &lobby{world: w, deadline: time.Now().Add(time.Minute)}, entityID: w.AddPlayer(), generation: 1}
 	s := &Server{players: map[*pion.PeerConnection]*player{peer: p}}
 	b := flatbuffers.NewBuilder(64)
 	wire.PlayerInputStartFramesVector(b, 3)

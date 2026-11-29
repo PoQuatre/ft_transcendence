@@ -3,9 +3,167 @@ package webrtc
 import (
 	"errors"
 	"testing"
+	"time"
 
 	pion "github.com/pion/webrtc/v4"
+
+	"github.com/PoQuatre/ft_transcendence/backend/internal/game/simulation"
 )
+
+func TestRoundEndsWaitsAndRestarts(t *testing.T) {
+	start := time.Now()
+	room := &lobby{world: simulation.New(), deadline: start.Add(5 * time.Minute)}
+	if room.world == nil {
+		t.Fatal("could not create world")
+	}
+	defer func() {
+		if room.world != nil {
+			room.world.Close()
+		}
+	}()
+	p := &player{lobby: room, generation: 1}
+	p.entityID = room.world.AddPlayer()
+	room.players = []*player{p}
+	room.world.Step()
+	oldWorld := room.world
+
+	if !room.advance(start.Add(5*time.Minute - time.Nanosecond)) {
+		t.Fatal("game ended early")
+	}
+	if room.advance(start.Add(5*time.Minute)) || !room.postGame {
+		t.Fatal("game did not end at five minutes")
+	}
+	if room.advance(start.Add(5*time.Minute+10*time.Second-time.Nanosecond)) || room.world != oldWorld {
+		t.Fatal("game restarted before the wait ended")
+	}
+	joining := &player{lobby: room, generation: 1}
+	room.players = append(room.players, joining)
+	if !room.advance(start.Add(5*time.Minute+10*time.Second)) || room.postGame {
+		t.Fatal("game did not restart after ten seconds")
+	}
+	if room.world == oldWorld || room.world.Tick != 0 || p.generation != 2 || joining.generation != 2 || p.entityID == 0 || joining.entityID == 0 || p.entityID == joining.entityID {
+		t.Fatal("restart did not reset the world and rejoin both players")
+	}
+	if !room.deadline.Equal(start.Add(10*time.Minute + 10*time.Second)) {
+		t.Fatal("next game does not have five minutes")
+	}
+}
+
+func TestDelayedTickDoesNotExtendPostGame(t *testing.T) {
+	start := time.Now()
+	room := &lobby{world: simulation.New(), deadline: start.Add(5 * time.Minute)}
+	if room.world == nil {
+		t.Fatal("could not create world")
+	}
+	defer func() { room.world.Close() }()
+	p := &player{lobby: room, generation: 1}
+	p.entityID = room.world.AddPlayer()
+	room.players = []*player{p}
+	if !room.advance(start.Add(5*time.Minute+20*time.Second)) || room.postGame || p.generation != 2 {
+		t.Fatal("delayed tick did not restart after both deadlines")
+	}
+}
+
+func TestJoinAfterDeadlineBeforeSimulationTick(t *testing.T) {
+	room := &lobby{world: simulation.New(), deadline: time.Now().Add(-time.Second)}
+	if room.world == nil {
+		t.Fatal("could not create world")
+	}
+	defer func() { room.world.Close() }()
+	existing := &player{lobby: room}
+	existing.entityID = room.world.AddPlayer()
+	room.players = []*player{existing}
+	peer := &pion.PeerConnection{}
+	joining := &player{}
+	s := &Server{players: map[*pion.PeerConnection]*player{peer: joining}, lobbies: []*lobby{room}}
+	s.control(peer, nil, pion.DataChannelMessage{IsString: true, Data: []byte(`{"type":"QuickPlayRequest"}`)})
+	if joining.lobby != room || joining.entityID != 0 || len(room.world.States()) != 21 {
+		t.Fatal("late joiner entered the expired world")
+	}
+}
+
+func TestSimulationFreezesDuringPostGame(t *testing.T) {
+	s, err := New(0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if closeErr := s.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	})
+	peer, err := s.api.NewPeerConnection(pion.Configuration{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := newPlayer(Identity{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.managePlayer(peer, nil, p); err != nil {
+		t.Fatal(err)
+	}
+	s.control(peer, nil, pion.DataChannelMessage{IsString: true, Data: []byte(`{"type":"QuickPlayRequest"}`)})
+	s.mu.Lock()
+	room := p.lobby
+	room.deadline = time.Now().Add(-time.Second)
+	tick := room.world.Tick
+	s.mu.Unlock()
+	<-time.After(100 * time.Millisecond)
+	s.mu.Lock()
+	frozen := room.postGame && room.world.Tick == tick
+	s.mu.Unlock()
+	if !frozen {
+		t.Fatal("simulation advanced during post-game wait")
+	}
+}
+
+func TestJoinAndLeaveDuringPostGame(t *testing.T) {
+	s, err := New(0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if closeErr := s.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	})
+	peers := make([]*pion.PeerConnection, 2)
+	for i := range peers {
+		peers[i], err = s.api.NewPeerConnection(pion.Configuration{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := newPlayer(Identity{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.managePlayer(peers[i], nil, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	join := pion.DataChannelMessage{IsString: true, Data: []byte(`{"type":"QuickPlayRequest"}`)}
+	s.control(peers[0], nil, join)
+	s.mu.Lock()
+	room := s.lobbies[0]
+	room.deadline = time.Now()
+	room.advance(room.deadline)
+	s.mu.Unlock()
+	s.control(peers[1], nil, join)
+	s.mu.Lock()
+	joined := len(room.players) == 2 && room.players[1].entityID == 0
+	s.mu.Unlock()
+	if !joined {
+		t.Fatal("player did not join the waiting lobby")
+	}
+	s.removePeer(peers[0])
+	s.removePeer(peers[1])
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.lobbies) != 0 {
+		t.Fatal("empty waiting lobby was not removed")
+	}
+}
 
 func TestLobbyCapacityAndCleanup(t *testing.T) {
 	s, err := New(0, nil)
