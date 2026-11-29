@@ -185,6 +185,12 @@ function toError(
         message:
           "Vérifie ton email avant d'activer la double authentification.",
       };
+    case 'user does not exist':
+      return {
+        ok: false,
+        title: 'No pending code',
+        message: 'Aucun code en attente : demande-en un nouveau.',
+      };
     case 'invalid or expired token':
     case 'token expired':
       return {
@@ -457,13 +463,44 @@ export async function logout(): Promise<void> {
   }
 }
 
-// 6. Profil : PATCH /api/auth/me { username?, email? } -> 200 UserResponse,
-// 400 validation, 409 "username already used" / "email already used".
+// 6. Profil : PATCH /api/auth/me { username?, email? } -> 204, 400 validation,
+// 409 "username already used" / "email already used".
 // Resynchronise currentUser dès la réussite.
 export async function updateProfile(
   payload: ProfilePayload,
 ): Promise<AuthResult> {
   const result = await sendAuthenticated('PATCH', '/api/auth/me', payload);
+  if (result.ok) await getMe();
+  return result;
+}
+
+// Changement d'email : PATCH /api/auth/me { email } garde l'adresse actuelle
+// et envoie un code à 6 chiffres, valable 10 minutes, à la nouvelle.
+// pending vaut false si le serveur a remplacé l'adresse tout de suite
+// (backend lancé hors conteneur, sans envoi de mails).
+export type EmailChangeRequest =
+  | { ok: true; pending: boolean }
+  | Extract<AuthResult, { ok: false }>;
+
+export async function requestEmailChange(
+  email: string,
+): Promise<EmailChangeRequest> {
+  const result = await sendAuthenticated('PATCH', '/api/auth/me', { email });
+  if (!result.ok) return result;
+  const user = await getMe();
+  return { ok: true, pending: user?.email !== email };
+}
+
+// POST /api/auth/verify-email/confirm-new-email { code } -> 200 : la nouvelle
+// adresse remplace l'ancienne et compte comme vérifiée. 400 "invalid code",
+// "timeout", "user does not exist" (aucun changement en attente), 409 si
+// l'adresse a été prise entre-temps.
+export async function confirmEmailChange(code: string): Promise<AuthResult> {
+  const result = await sendAuthenticated(
+    'POST',
+    '/api/auth/verify-email/confirm-new-email',
+    { code },
+  );
   if (result.ok) await getMe();
   return result;
 }
