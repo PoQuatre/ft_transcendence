@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/alexedwards/scs/v2"
+	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 
 	"github.com/PoQuatre/ft_transcendence/backend/internal/helpers"
@@ -52,6 +53,11 @@ func RegisterRoutes(group *echo.Group, service *Service, sessionManager *scs.Ses
 	group.POST("/2fa/email/verify", h.verify2FAMailLogin)
 	group.PATCH("/2fa/email", h.updateEmail2FA, Middleware(sessionManager, service, AuthenticatedUser)) // Sent by the link in the mail
 	group.GET("/2fa", h.get2FAInfos, Middleware(sessionManager, service, VerifiedUser))
+
+	group.POST("/2fa/totp/setup", h.setupTOTP, Middleware(sessionManager, service, AuthenticatedUser))
+	group.POST("/2fa/totp/confirm", h.confirmTOTP, Middleware(sessionManager, service, AuthenticatedUser))
+	group.POST("/2fa/totp/verify", h.verify2FATOTPLogin)
+	group.DELETE("/2fa/totp", h.disableTOTP, Middleware(sessionManager, service, AuthenticatedUser))
 }
 
 func apiError(err error) error {
@@ -68,6 +74,146 @@ func apiError(err error) error {
 	default:
 		return err
 	}
+}
+
+// setupTOTP godoc
+// @Summary      Setup TOTP 2FA
+// @Description  Generates a new TOTP secret and otpauth URL for the authenticated user. Does not enable TOTP until confirmed.
+// @Tags         Auth
+// @Produce      json
+// @Success      200 {object} auth.TOTPSetupResponse "TOTP secret and QR code URL"
+// @Failure      401 {object} map[string]string "unauthorized"
+// @Failure      500 {object} map[string]string "internal server error"
+// @Router       /api/auth/2fa/totp/setup [post]
+func (h *handler) setupTOTP(c *echo.Context) error {
+	ctx := c.Request().Context()
+	userID, ok := UserID(ctx)
+	if !ok {
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
+	}
+
+	res, err := h.service.SetupTOTP(ctx, userID)
+	if err != nil {
+		return apiError(err)
+	}
+
+	return c.JSON(http.StatusOK, res)
+}
+
+// confirmTOTP godoc
+// @Summary      Confirm and enable TOTP 2FA
+// @Description  Validates a 6-digit TOTP code against the pending secret and enables TOTP 2FA for the authenticated user.
+// @Tags         Auth
+// @Accept       json
+// @Produce      json
+// @Param        code body auth.TOTPCodeRequest true "6-digit TOTP code"
+// @Success      200 {object} map[string]string "totp 2fa enabled"
+// @Failure      400 {object} map[string]string "invalid request body or invalid code"
+// @Failure      401 {object} map[string]string "unauthorized"
+// @Failure      404 {object} map[string]string "totp setup not found"
+// @Failure      500 {object} map[string]string "internal server error"
+// @Router       /api/auth/2fa/totp/confirm [post]
+func (h *handler) confirmTOTP(c *echo.Context) error {
+	ctx := c.Request().Context()
+	userID, ok := UserID(ctx)
+	if !ok {
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
+	}
+
+	var req TOTPCodeRequest
+	if err := c.Bind(&req); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
+	}
+	if len(req.Code) != 6 {
+		return echo.NewHTTPError(http.StatusBadRequest, "code must be 6 digits")
+	}
+
+	if err := h.service.ConfirmTOTP(ctx, userID, req.Code); err != nil {
+		return apiError(err)
+	}
+
+	return c.JSON(http.StatusOK, map[string]string{"message": "totp 2fa enabled"})
+}
+
+// disableTOTP godoc
+// @Summary      Disable TOTP 2FA
+// @Description  Disables TOTP two-factor authentication and clears the stored TOTP secret for the authenticated user.
+// @Tags         Auth
+// @Produce      json
+// @Success      200 {object} map[string]string "totp 2fa disabled"
+// @Failure      401 {object} map[string]string "unauthorized"
+// @Failure      500 {object} map[string]string "internal server error"
+// @Router       /api/auth/2fa/totp [delete]
+func (h *handler) disableTOTP(c *echo.Context) error {
+	ctx := c.Request().Context()
+	userID, ok := UserID(ctx)
+	if !ok {
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
+	}
+
+	if err := h.service.DisableTOTP(ctx, userID); err != nil {
+		return apiError(err)
+	}
+
+	return c.JSON(http.StatusOK, map[string]string{"message": "totp 2fa disabled"})
+}
+
+// verify2FATOTPLogin godoc
+// @Summary      Verify TOTP 2FA code during login
+// @Description  Completes login by verifying the 6-digit TOTP code against the pending 2FA session.
+// @Tags         Auth
+// @Accept       json
+// @Produce      json
+// @Param        code body auth.TOTPCodeRequest true "6-digit TOTP code"
+// @Success      200 {object} map[string]string "login successful"
+// @Failure      400 {object} map[string]string "invalid request body or invalid code"
+// @Failure      401 {object} map[string]string "no pending 2fa session"
+// @Failure      500 {object} map[string]string "internal server error"
+// @Router       /api/auth/2fa/totp/verify [post]
+func (h *handler) verify2FATOTPLogin(c *echo.Context) error {
+	ctx := c.Request().Context()
+
+	rawUserID := h.sessionManager.GetString(ctx, "pending_2fa_user_id")
+	if rawUserID == "" {
+		return echo.NewHTTPError(http.StatusUnauthorized, "no pending 2fa session")
+	}
+
+	userID, err := uuid.Parse(rawUserID)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusUnauthorized, "invalid pending 2fa session")
+	}
+
+	staySignedIn := h.sessionManager.GetBool(ctx, "pending_2fa_stay_signed_in")
+
+	var req TOTPCodeRequest
+	if err := c.Bind(&req); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
+	}
+	if len(req.Code) != 6 {
+		return echo.NewHTTPError(http.StatusBadRequest, "code must be 6 digits")
+	}
+	if err := h.service.Validate2FALoginTOTP(ctx, userID, req.Code); err != nil {
+		return apiError(err)
+	}
+
+	if err := h.sessionManager.RenewToken(ctx); err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to renew session")
+	}
+
+	h.sessionManager.Remove(ctx, "pending_2fa_user_id")
+	h.sessionManager.Remove(ctx, "pending_2fa_stay_signed_in")
+
+	lifetime := 24 * time.Hour
+	if staySignedIn {
+		lifetime = 90 * 24 * time.Hour
+	}
+	h.sessionManager.RememberMe(ctx, staySignedIn)
+	h.sessionManager.SetDeadline(ctx, time.Now().Add(lifetime))
+	h.sessionManager.Put(ctx, "stay_signed_in", staySignedIn)
+	h.sessionManager.Put(ctx, "last_activity", time.Now().UnixNano())
+	h.sessionManager.Put(ctx, "user_id", userID.String())
+
+	return c.JSON(http.StatusOK, map[string]string{"message": "successfully logged in."})
 }
 
 // get2FAInfos godoc

@@ -102,3 +102,12 @@ type UpdateEmail2FARequest struct {
 	Password string `json:"password" validate:"required" example:"Y0urP4ssword?"`
 	Enabled  bool   `json:"enabled"  example:"true"`
 }
+
+type TOTPSetupResponse struct {
+	Secret string `json:"secret"`
+	URL    string `json:"url"` // otpauth://totp/... a transformer en QR code au front
+}
+
+type TOTPCodeRequest struct {
+	Code string `json:"code" validate:"required,len=6"`
+}

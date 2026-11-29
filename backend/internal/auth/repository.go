@@ -72,6 +72,9 @@ type Repository interface {
 	GetUser2FA(ctx context.Context, userID uuid.UUID) (*User2FA, error)
 	CreateUser2FA(ctx context.Context, userID uuid.UUID) (*User2FA, error)
 	DeleteUser2FA(ctx context.Context, userID uuid.UUID) error
+
+	SetTOTPSecret(ctx context.Context, userID uuid.UUID, secret string) error
+	SetTOTPEnabled(ctx context.Context, userID uuid.UUID, enabled bool) error
 }
 
 type bunRepository struct {
@@ -614,4 +617,25 @@ func (r *bunRepository) SetEmail2FA(ctx context.Context, userID uuid.UUID, enabl
 		return ErrNotFound
 	}
 	return nil
+}
+
+func (r *bunRepository) SetTOTPSecret(ctx context.Context, userID uuid.UUID, secret string) error {
+	_, err := r.db.NewUpdate().
+		Model((*User2FA)(nil)).
+		Set("totp_secret = ?", secret).
+		Where("user_id = ?", userID).
+		Exec(ctx)
+	return err
+}
+
+func (r *bunRepository) SetTOTPEnabled(ctx context.Context, userID uuid.UUID, enabled bool) error {
+	q := r.db.NewUpdate().
+		Model((*User2FA)(nil)).
+		Set("totp_enabled = ?", enabled).
+		Where("user_id = ?", userID)
+	if !enabled {
+		q = q.Set("totp_secret = NULL")
+	}
+	_, err := q.Exec(ctx)
+	return err
 }

@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
+	"github.com/pquerna/otp/totp"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -361,6 +362,13 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (*LoginResult, er
 		return nil, err
 	}
 
+	if user2fa != nil && user2fa.TOTPEnabled {
+		return &LoginResult{
+			User:        toUserResponse(user),
+			Requires2FA: true,
+			TwoFAMethod: "totp",
+		}, nil
+	}
 	if user2fa != nil && user2fa.EmailEnabled {
 		rawToken, err := generateSecret()
 		if err != nil {
@@ -642,4 +650,60 @@ func (s *Service) Get2FAInfos(ctx context.Context, userID uuid.UUID) (*TwoFAData
 		WebAuthnEnabled: activated2FAMethods.WebAuthnEnabled,
 	}
 	return twoFA, nil
+}
+
+func (s *Service) SetupTOTP(ctx context.Context, userID uuid.UUID) (*TOTPSetupResponse, error) {
+	user, err := s.repo.GetUserByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	key, err := totp.Generate(totp.GenerateOpts{
+		Issuer:      "Transcendence",
+		AccountName: user.Email,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	if err := s.repo.SetTOTPSecret(ctx, userID, key.Secret()); err != nil {
+		return nil, err
+	}
+
+	return &TOTPSetupResponse{
+		Secret: key.Secret(),
+		URL:    key.URL(),
+	}, nil
+}
+
+func (s *Service) ConfirmTOTP(ctx context.Context, userID uuid.UUID, code string) error {
+	cfg, err := s.repo.GetUser2FA(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if cfg.TOTPSecret == "" {
+		return ErrNotFound
+	}
+	if !totp.Validate(code, cfg.TOTPSecret) {
+		return ErrInvalidCredentials
+	}
+	return s.repo.SetTOTPEnabled(ctx, userID, true)
+}
+
+func (s *Service) Validate2FALoginTOTP(ctx context.Context, userID uuid.UUID, code string) error {
+	cfg, err := s.repo.GetUser2FA(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if !cfg.TOTPEnabled || cfg.TOTPSecret == "" {
+		return ErrInvalidCredentials
+	}
+	if !totp.Validate(code, cfg.TOTPSecret) {
+		return ErrInvalidCredentials
+	}
+	return nil
+}
+
+func (s *Service) DisableTOTP(ctx context.Context, userID uuid.UUID) error {
+	return s.repo.SetTOTPEnabled(ctx, userID, false)
 }
