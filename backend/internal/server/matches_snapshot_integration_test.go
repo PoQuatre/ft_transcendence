@@ -43,14 +43,15 @@ func TestMatchReadsUseConsistentSnapshot(t *testing.T) {
 			db := integrationDB(t, "match_snapshot")
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
-			user, id := uuid.New(), uuid.New()
+			user := uuid.New()
 			if _, err := db.ExecContext(ctx, `INSERT INTO users (id, username, email, password_hash)
 				VALUES (?, 'alice', 'alice@example.com', 'hash')`, user); err != nil {
 				t.Fatal(err)
 			}
 			repo := matches.NewRepository(db)
-			if err := repo.Save(ctx, id, time.Now(), []matches.PlayerInput{{UserID: &user}}); err != nil {
-				t.Fatal(err)
+			id, saveErr := repo.Save(ctx, time.Now(), []matches.PlayerInput{{UserID: &user}})
+			if saveErr != nil {
+				t.Fatal(saveErr)
 			}
 			hook := &deleteBetweenMatchQueries{db: db, user: user, trigger: tc.trigger}
 			repo = matches.NewRepository(db.WithQueryHook(hook))

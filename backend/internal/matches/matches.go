@@ -58,38 +58,43 @@ type Repository struct{ db *bun.DB }
 func NewRepository(db *bun.DB) *Repository { return &Repository{db: db} }
 
 // Save writes a completed match and all its players atomically. A nil UserID
-// denotes a guest; registered IDs must refer to existing users.
-func (r *Repository) Save(ctx context.Context, id uuid.UUID, endedAt time.Time, players []PlayerInput) error {
-	if id == uuid.Nil || endedAt.IsZero() || len(players) == 0 {
-		return errors.New("match id, end time and players are required")
+// denotes a guest; deleted registered users are retained without an ID.
+func (r *Repository) Save(ctx context.Context, endedAt time.Time, players []PlayerInput) (uuid.UUID, error) {
+	if endedAt.IsZero() || len(players) == 0 {
+		return uuid.Nil, errors.New("end time and players are required")
 	}
 	seen := make(map[uuid.UUID]bool)
 	for _, p := range players {
 		if p.UserID != nil {
 			if *p.UserID == uuid.Nil || seen[*p.UserID] {
-				return errors.New("invalid or duplicate user id")
+				return uuid.Nil, errors.New("invalid or duplicate user id")
 			}
 			seen[*p.UserID] = true
 		}
 		if p.Kills < 0 || p.DestroyedResources < 0 || p.Deaths < 0 || p.MaxXP < 0 ||
 			p.Kills > (math.MaxInt64-p.DestroyedResources)/5 || p.MaxXP > p.Kills*5+p.DestroyedResources {
-			return errors.New("invalid player statistics")
+			return uuid.Nil, errors.New("invalid player statistics")
 		}
 	}
-	return r.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if _, err := tx.ExecContext(ctx, "INSERT INTO matches (id, ended_at) VALUES (?, ?)", id, endedAt); err != nil {
+	var id uuid.UUID
+	err := r.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := tx.NewRaw("INSERT INTO matches (ended_at) VALUES (?) RETURNING id", endedAt).Scan(ctx, &id); err != nil {
 			return fmt.Errorf("insert match: %w", err)
 		}
 		for _, p := range players {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO match_players
 				(match_id, user_id, was_registered, kills, destroyed_resources, deaths, total_xp, max_xp)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, p.UserID, p.UserID != nil,
+				VALUES (?, (SELECT id FROM users WHERE id = ? FOR KEY SHARE), ?, ?, ?, ?, ?, ?)`, id, p.UserID, p.UserID != nil,
 				p.Kills, p.DestroyedResources, p.Deaths, p.Kills*5+p.DestroyedResources, p.MaxXP); err != nil {
 				return fmt.Errorf("insert player: %w", err)
 			}
 		}
 		return nil
 	})
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return id, nil
 }
 
 func players(ctx context.Context, db bun.IDB, id uuid.UUID) ([]Player, error) {

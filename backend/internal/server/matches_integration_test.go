@@ -2,9 +2,7 @@ package server
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -92,7 +90,6 @@ func TestMatchStatsWithPostgres(t *testing.T) {
 	if repoErr != nil || emptyExport == nil || len(emptyExport) != 0 {
 		t.Fatalf("empty match export: %+v, %v", emptyExport, repoErr)
 	}
-	id, newer, failed := uuid.New(), uuid.New(), uuid.New()
 	now := time.Now().UTC()
 	historyPath := "/api/users/" + user.String() + "/matches"
 	rec = request("GET", historyPath, "", "", cookie)
@@ -101,21 +98,25 @@ func TestMatchStatsWithPostgres(t *testing.T) {
 		t.Fatalf("empty history: %d %s (%v)", rec.Code, rec.Body, err)
 	}
 	players := []matches.PlayerInput{{UserID: &user, Kills: 2, DestroyedResources: 3, Deaths: 1, MaxXP: 12}, {Deaths: 2}}
-	if err := repo.Save(t.Context(), id, now, players); err != nil {
-		t.Fatal(err)
+	id, saveErr := repo.Save(t.Context(), now, players)
+	if saveErr != nil {
+		t.Fatal(saveErr)
 	}
-	if err := repo.Save(t.Context(), id, now, players); err == nil {
-		t.Fatal("duplicate match accepted")
+	if id.Version() != 7 {
+		t.Fatalf("match ID version = %d, want 7", id.Version())
 	}
 	missing := uuid.New()
-	if err := repo.Save(t.Context(), failed, now, []matches.PlayerInput{{}, {UserID: &missing}}); err == nil {
-		t.Fatal("missing registered user accepted")
+	deletedMatch, saveErr := repo.Save(t.Context(), now, []matches.PlayerInput{{}, {UserID: &missing}})
+	if saveErr != nil {
+		t.Fatal(saveErr)
 	}
-	if _, err := repo.Get(t.Context(), failed); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("failed save left a match: %v", err)
+	deleted, getErr := repo.Get(t.Context(), deletedMatch)
+	if getErr != nil || len(deleted.Players) != 2 || deleted.Players[1].UserStatus != "deleted" {
+		t.Fatalf("deleted participant: %+v, %v", deleted, getErr)
 	}
-	if err := repo.Save(t.Context(), newer, now.Add(time.Hour), players); err != nil {
-		t.Fatal(err)
+	newer, saveErr := repo.Save(t.Context(), now.Add(time.Hour), players)
+	if saveErr != nil {
+		t.Fatal(saveErr)
 	}
 	export, repoErr := exports.GetMatchesFromUserID(t.Context(), user)
 	if repoErr != nil || len(export) != 2 || export[0].MatchID != newer || export[1].MatchID != id ||
