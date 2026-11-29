@@ -319,6 +319,21 @@ func dummyCompare(password string) {
 	}
 }
 
+func (s *Service) Validate2FALoginMail(ctx context.Context, token string) (uuid.UUID, error) {
+	tok, err := s.repo.GetEmail2FAToken(ctx, hashSecret(token))
+	if err != nil {
+		return uuid.Nil, errors.New("invalid or expired token")
+	}
+	if time.Now().After(tok.ExpiresAt) {
+		err = s.repo.DeleteEmail2FAToken(ctx, tok.ID)
+		if err != nil {
+			return uuid.Nil, errors.New("token expired, failed to delete it")
+		}
+		return uuid.Nil, errors.New("token expired")
+	}
+	return tok.UserID, nil
+}
+
 type LoginResult struct {
 	User        *UserResponse
 	Requires2FA bool

@@ -86,3 +86,7 @@ type LoginResponse struct {
 	Requires2FA bool   `json:"2fa_required" example:"false"`
 	Method      string `json:"method,omitempty" example:"email"`
 }
+
+type TwoFAMailValidateRequest struct {
+	Token string `json:"token" validate:"required" example:"a1b2c3d4-e5f6-7890-abcd-1234567890ab"`
+}

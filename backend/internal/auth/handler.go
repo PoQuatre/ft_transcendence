@@ -48,6 +48,8 @@ func RegisterRoutes(group *echo.Group, service *Service, sessionManager *scs.Ses
 	group.GET("/api-key", h.getAPIKey, Middleware(sessionManager, service, VerifiedUser))
 	group.POST("/api-key", h.createAPIKey, Middleware(sessionManager, service, VerifiedUser))
 	group.DELETE("/api-key", h.deleteAPIKey, Middleware(sessionManager, service, VerifiedUser))
+
+	group.POST("/2fa/email/verify", h.verify2FAMailLogin)
 }
 
 func apiError(err error) error {
@@ -63,6 +65,45 @@ func apiError(err error) error {
 	default:
 		return err
 	}
+}
+
+func (h *handler) verify2FAMailLogin(c *echo.Context) error {
+	ctx := c.Request().Context()
+	var req TwoFAMailValidateRequest
+	if err := c.Bind(&req); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
+	}
+	pendingUserID, ok := h.sessionManager.Get(ctx, "pending_2fa_user_id").(string)
+	if !ok {
+		return echo.NewHTTPError(http.StatusUnauthorized, "no pending 2fa login")
+	}
+	staySignedIn := h.sessionManager.GetBool(ctx, "pending_2fa_stay_signed_in")
+	userID, err := h.service.Validate2FALoginMail(ctx, req.Token)
+	if err != nil {
+		return apiError(err)
+	}
+	if userID.String() != pendingUserID {
+		return echo.NewHTTPError(http.StatusUnauthorized, "token does not match pending session")
+	}
+
+	if err := h.sessionManager.RenewToken(ctx); err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to renew session")
+	}
+
+	h.sessionManager.Remove(ctx, "pending_2fa_user_id")
+	h.sessionManager.Remove(ctx, "pending_2fa_stay_signed_in")
+
+	lifetime := 24 * time.Hour
+	if staySignedIn {
+		lifetime = 90 * 24 * time.Hour
+	}
+	h.sessionManager.RememberMe(ctx, staySignedIn)
+	h.sessionManager.SetDeadline(ctx, time.Now().Add(lifetime))
+	h.sessionManager.Put(ctx, "stay_signed_in", staySignedIn)
+	h.sessionManager.Put(ctx, "last_activity", time.Now().UnixNano())
+	h.sessionManager.Put(ctx, "user_id", userID.String())
+
+	return c.JSON(http.StatusOK, map[string]string{"message": "successfully logged in."})
 }
 
 // resetPassword godoc

@@ -62,6 +62,7 @@ type Repository interface {
 	GetMatchesFromUserID(ctx context.Context, userID uuid.UUID) ([]MatchExport, error)
 
 	CreateEmail2FAToken(ctx context.Context, token *Email2FAToken) (*Email2FAToken, error)
+	GetEmail2FATokenByUserID(ctx context.Context, userID uuid.UUID) (*Email2FAToken, error)
 	GetEmail2FAToken(ctx context.Context, tokenHash string) (*Email2FAToken, error)
 	DeleteEmail2FAToken(ctx context.Context, tokenID uuid.UUID) error
 
@@ -508,6 +509,21 @@ func (r *bunRepository) CreateEmail2FAToken(ctx context.Context, token *Email2FA
 	if _, err := r.db.NewInsert().
 		Model(token).
 		Exec(ctx); err != nil {
+		return nil, err
+	}
+	return token, nil
+}
+
+func (r *bunRepository) GetEmail2FATokenByUserID(ctx context.Context, userID uuid.UUID) (*Email2FAToken, error) {
+	token := new(Email2FAToken)
+	err := r.db.NewSelect().
+		Model(token).
+		Where("user_id = ?", userID).
+		Scan(ctx)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
 		return nil, err
 	}
 	return token, nil
