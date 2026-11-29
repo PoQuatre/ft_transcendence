@@ -12,6 +12,8 @@ import (
 
 func TestAuthenticationRoutes(t *testing.T) {
 	sessions := scs.New()
+	repo := newMockRepository()
+	repo.users["user"] = &User{ID: uuid.MustParse("2f1d5420-370b-45f9-96f9-d98bc909b974")}
 	e := echo.New()
 	e.Use(echo.WrapMiddleware(sessions.LoadAndSave))
 	e.GET("/session/:id", func(c *echo.Context) error {
@@ -25,7 +27,7 @@ func TestAuthenticationRoutes(t *testing.T) {
 		return c.String(http.StatusOK, "guest")
 	}
 	e.GET("/optional", handler, Middleware(sessions, nil, AnonymousAllowed))
-	e.GET("/required", handler, Middleware(sessions, nil, AuthenticatedUser))
+	e.GET("/required", handler, Middleware(sessions, NewService(repo), AuthenticatedUser))
 
 	cookie := func(id string) *http.Cookie {
 		t.Helper()
@@ -93,7 +95,7 @@ func TestVerifiedAuthenticationRoute(t *testing.T) {
 		{"anonymous", "/verified", "", http.StatusUnauthorized},
 		{"unverified", "/verified", unverifiedID.String(), http.StatusForbidden},
 		{"verified", "/verified", verifiedID.String(), http.StatusNoContent},
-		{"deleted user", "/verified", uuid.NewString(), http.StatusNotFound},
+		{"deleted user", "/verified", uuid.NewString(), http.StatusUnauthorized},
 		{"malformed session", "/verified", "not-a-uuid", http.StatusInternalServerError},
 		{"missing service", "/missing-service", verifiedID.String(), http.StatusInternalServerError},
 		{"invalid policy", "/invalid-policy", "", http.StatusInternalServerError},

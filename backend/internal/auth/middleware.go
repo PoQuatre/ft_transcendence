@@ -85,17 +85,20 @@ func middleware(sessions *scs.SessionManager, service *Service, access Access, a
 				}
 			}
 
-			if access == VerifiedUser {
+			if access != AnonymousAllowed {
 				if service == nil {
-					return echo.NewHTTPError(http.StatusInternalServerError, "verification service unavailable")
+					return echo.NewHTTPError(http.StatusInternalServerError, "authentication service unavailable")
 				}
 
 				user, err := service.GetUserByID(ctx, id)
+				if errors.Is(err, ErrNotFound) || errors.Is(err, sql.ErrNoRows) {
+					return echo.NewHTTPError(http.StatusUnauthorized, "invalid or expired credentials")
+				}
 				if err != nil {
-					return apiError(err)
+					return err
 				}
 
-				if !user.Verified {
+				if access == VerifiedUser && !user.Verified {
 					return echo.NewHTTPError(http.StatusForbidden, "you need to verify your mail")
 				}
 			}

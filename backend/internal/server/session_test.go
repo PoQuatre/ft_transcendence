@@ -7,8 +7,6 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
-
-	"github.com/PoQuatre/ft_transcendence/backend/internal/auth"
 )
 
 func TestSessionInactivity(t *testing.T) {
@@ -30,8 +28,11 @@ func TestSessionInactivity(t *testing.T) {
 			e := echo.New()
 			setupSessionMiddleware(e, sm)
 			e.GET("/me", func(c *echo.Context) error {
+				if !sm.Exists(c.Request().Context(), "user_id") {
+					return c.NoContent(http.StatusUnauthorized)
+				}
 				return c.NoContent(http.StatusOK)
-			}, auth.Middleware(sm, nil, auth.AuthenticatedUser))
+			})
 			ctx, err := sm.Load(t.Context(), "")
 			if err != nil {
 				t.Fatal(err)
