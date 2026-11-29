@@ -55,6 +55,31 @@ func disableResources(w *World) {
 	}
 }
 
+func TestMatchStatsTrackFinalBlowsAndResetXP(t *testing.T) {
+	w := New()
+	defer w.Close()
+	a, b := w.AddPlayer(), w.AddPlayer()
+	resource := w.byNetworkID[1]
+	for range 4 {
+		w.damageEntity(resource, a)
+	}
+	for range 4 {
+		w.damageEntity(w.byNetworkID[b], a)
+	}
+	for range 4 {
+		w.damageEntity(w.byNetworkID[a], b)
+	}
+	for range 4 {
+		w.damageEntity(w.byNetworkID[b], a)
+	}
+	if got := w.PlayerStats(a); got != (Stats{Kills: 2, DestroyedResources: 1, Deaths: 1, XP: 5, MaxXP: 6}) {
+		t.Fatalf("player A stats = %+v", got)
+	}
+	if got := w.PlayerStats(b); got != (Stats{Kills: 1, Deaths: 2, MaxXP: 5}) {
+		t.Fatalf("player B stats = %+v", got)
+	}
+}
+
 func TestMovementInputOrderAndRemoval(t *testing.T) {
 	w := New()
 	defer w.Close()
@@ -338,7 +363,7 @@ func TestProjectileDamagesAndResourceRespawns(t *testing.T) {
 		t.Fatal("bullet did not damage and push resource")
 	}
 	for range 3 {
-		w.damageEntity(w.byNetworkID[resourceID])
+		w.damageEntity(w.byNetworkID[resourceID], 0)
 	}
 	deathPosition := r.GetPosition()
 	if r.IsEnabled() != 0 {
@@ -375,7 +400,7 @@ func TestDestroyedResourceDoesNotBlockLaterProjectile(t *testing.T) {
 	body.SetTransform(box2d.Vec2{X: 0, Y: -11}, box2d.Rot{C: 1})
 	body.SetLinearVelocity(box2d.Vec2{})
 	for range 3 {
-		w.damageEntity(w.byNetworkID[resourceID])
+		w.damageEntity(w.byNetworkID[resourceID], 0)
 	}
 	var lastShot uint32
 	for range 2 {
@@ -403,7 +428,7 @@ func TestResourceRespawnRetriesAfterBlockedAttempts(t *testing.T) {
 	defer w.Close()
 	resourceID := uint32(1)
 	for range 4 {
-		w.damageEntity(w.byNetworkID[resourceID])
+		w.damageEntity(w.byNetworkID[resourceID], 0)
 	}
 	// Block each candidate from a known RNG sequence with a stationary player.
 	const seed = 123
@@ -488,7 +513,7 @@ func TestPlayerDamageRespawnsAtRandomClearPosition(t *testing.T) {
 	velocity := box2d.Vec2{X: 3, Y: 4}
 	body.SetLinearVelocity(velocity)
 	for range 4 {
-		w.damageEntity(entity)
+		w.damageEntity(entity, 0)
 	}
 	if got := w.healths.Get(entity).current; got != 100 {
 		t.Fatalf("respawn health = %d, want 100", got)
@@ -537,7 +562,7 @@ func TestPlayerSpawnRetriesWhenBlocked(t *testing.T) {
 			w.rng = rand.New(rand.NewPCG(seed, seed))
 			if respawn {
 				for range 4 {
-					w.damageEntity(w.byNetworkID[id])
+					w.damageEntity(w.byNetworkID[id], 0)
 				}
 			} else {
 				id = w.AddPlayer()

@@ -54,10 +54,16 @@ type State struct {
 	Square    bool
 }
 
+type Stats struct {
+	Kills, DestroyedResources, Deaths, XP, MaxXP int64
+}
+
 type World struct {
 	ecs              *ecs.World
 	players          *ecs.Map6[networkID, rigidBody, health, playerInput, movement, weapon]
 	byNetworkID      map[uint32]ecs.Entity
+	stats            map[uint32]*Stats
+	networkIDs       *ecs.Map1[networkID]
 	resources        *ecs.Map4[networkID, rigidBody, health, resource]
 	projectiles      *ecs.Map3[networkID, projectileMotion, projectile]
 	bodies           *ecs.Map1[rigidBody]
@@ -102,6 +108,8 @@ func newWorld(rng *rand.Rand) *World {
 		ecs:              e,
 		players:          ecs.NewMap6[networkID, rigidBody, health, playerInput, movement, weapon](e),
 		byNetworkID:      make(map[uint32]ecs.Entity),
+		stats:            make(map[uint32]*Stats),
+		networkIDs:       ecs.NewMap1[networkID](e),
 		resources:        ecs.NewMap4[networkID, rigidBody, health, resource](e),
 		projectiles:      ecs.NewMap3[networkID, projectileMotion, projectile](e),
 		bodies:           ecs.NewMap1[rigidBody](e),
@@ -189,7 +197,15 @@ func (w *World) AddPlayer() uint32 {
 	w.spawnPlayer(body, box2d.Vec2{})
 	entity := w.players.NewEntity(&networkID{w.nextID}, &rigidBody{body, shapeID}, &health{100}, &playerInput{}, &movement{}, &weapon{})
 	w.byNetworkID[w.nextID], w.shapes[shapeID.Id] = entity, entity
+	w.stats[w.nextID] = &Stats{}
 	return w.nextID
+}
+
+func (w *World) PlayerStats(id uint32) Stats {
+	if stats := w.stats[id]; stats != nil {
+		return *stats
+	}
+	return Stats{}
 }
 
 func (w *World) RemovePlayer(id uint32) {
@@ -204,6 +220,7 @@ func (w *World) RemovePlayer(id uint32) {
 	p.body.DestroyBody()
 	w.ecs.RemoveEntity(entity)
 	delete(w.byNetworkID, id)
+	delete(w.stats, id)
 	removals := w.removals[:0]
 	projectiles := w.projectileFilter.Query()
 	for projectiles.Next() {

@@ -29,7 +29,7 @@ func (w *World) updateProjectiles() {
 		})
 		if hit || w.Tick >= p.expires {
 			if target, ok := w.shapes[hitShape]; ok && hit {
-				w.applyProjectileHit(target, hitPoint, motion)
+				w.applyProjectileHit(target, hitPoint, motion, p.owner)
 			}
 			removals = append(removals, id.value)
 		} else {
@@ -42,11 +42,11 @@ func (w *World) updateProjectiles() {
 }
 
 // Resolve each hit immediately so a destroyed resource cannot block later shots.
-func (w *World) applyProjectileHit(target ecs.Entity, point box2d.Vec2, motion *projectileMotion) {
+func (w *World) applyProjectileHit(target ecs.Entity, point box2d.Vec2, motion *projectileMotion, owner uint32) {
 	if w.resources.HasAll(target) {
 		w.bodies.Get(target).body.ApplyLinearImpulse(box2d.Vec2{X: motion.vx * 0.5, Y: motion.vy * 0.5}, point, 1)
 	}
-	w.damageEntity(target)
+	w.damageEntity(target, owner)
 }
 
 func (w *World) removeProjectiles(ids []uint32) {
