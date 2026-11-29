@@ -18,6 +18,7 @@ import {
   TabsList,
   TabsTrigger,
 } from '~/components/ui';
+import { ArenaBackground } from '~/layout/ArenaBackground';
 import { currentUser } from '~/lib/auth';
 import { paths } from '~/router';
 
@@ -43,6 +44,7 @@ export default function Settings() {
   return (
     <>
       <Title>Settings - FT_TRANSCENDENCE</Title>
+      <ArenaBackground />
       <section class="relative z-10 flex flex-1 justify-center px-4 py-12">
         <div class="w-full max-w-3xl">
           <Show

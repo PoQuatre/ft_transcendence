@@ -4,8 +4,20 @@ import { createEffect, createSignal, Show } from 'solid-js';
 import { useWebRTC } from '~/context/WebRTCContext';
 
 import Game from '../components/Game';
+import { type LobbyPlayer, ScoreBar } from '../components/ScoreBar';
 
-type Lobby = { lobbyId: string; players: { id: string; username: string }[] };
+type Lobby = {
+  lobbyId: string;
+  players: LobbyPlayer[];
+  selfId?: string;
+  remainingMs?: number;
+  receivedAt: number;
+};
+
+const count = (value: unknown) =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? value
+    : undefined;
 
 export default function GamePage() {
   const network = useWebRTC();
@@ -60,7 +72,25 @@ export default function GamePage() {
                 typeof player.username === 'string',
             )
           ) {
-            setLobby({ lobbyId: message.lobbyId, players: message.players });
+            setLobby({
+              lobbyId: message.lobbyId,
+              players: message.players.map((player: LobbyPlayer) => ({
+                id: player.id,
+                username: player.username,
+                xp: count(player.xp),
+                kills: count(player.kills),
+                shapes: count(player.shapes),
+              })),
+              selfId:
+                'selfId' in message && typeof message.selfId === 'string'
+                  ? message.selfId
+                  : undefined,
+              remainingMs:
+                'remainingMs' in message
+                  ? count(message.remainingMs)
+                  : undefined,
+              receivedAt: performance.now(),
+            });
             setJoining(false);
             setError('');
           } else if (message.type === 'GameLeft') {
@@ -129,9 +159,19 @@ export default function GamePage() {
           </output>
         }
       >
-        <div class="h-[calc(100vh-4rem)]">
-          <Game />
-        </div>
+        {(current) => (
+          <div class="flex h-[calc(100vh-4rem)] flex-col">
+            <ScoreBar
+              players={current().players}
+              selfId={current().selfId}
+              remainingMs={current().remainingMs}
+              receivedAt={current().receivedAt}
+            />
+            <div class="min-h-0 flex-1">
+              <Game />
+            </div>
+          </div>
+        )}
       </Show>
     </main>
   );

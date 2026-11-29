@@ -4,6 +4,7 @@ import { createSignal } from 'solid-js';
 import { AuthCard } from '~/components/auth/AuthCard';
 import { FIELD_LABEL } from '~/components/settings/form';
 import { Button, Input } from '~/components/ui';
+import { ArenaBackground } from '~/layout/ArenaBackground';
 import { type AuthResult, requestPasswordReset } from '~/lib/auth';
 
 // Même texte que le compte existe ou non : la page ne révèle pas quels
@@ -48,6 +49,7 @@ export default function ForgotPassword() {
   return (
     <>
       <Title>Forgot password - FT_TRANSCENDENCE</Title>
+      <ArenaBackground />
       <AuthCard
         mode="forgot"
         error={error()}
