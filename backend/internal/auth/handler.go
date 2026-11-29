@@ -34,7 +34,7 @@ func RegisterRoutes(group *echo.Group, service *Service, sessionManager *scs.Ses
 	group.POST(LogoutPath, h.logout, Middleware(sessionManager, service, AnonymousAllowed))
 	group.POST("/verify-email/request", h.requestEmailVerification, Middleware(sessionManager, service, AuthenticatedUser))
 	group.POST("/verify-email/confirm", h.confirmEmailVerification, Middleware(sessionManager, service, AuthenticatedUser))
-	group.POST("/verify-email/confirm-new-mail", h.confirmNewEmailVerification, Middleware(sessionManager, service, AuthenticatedUser))
+	group.POST("/verify-email/confirm-new-email", h.confirmNewEmailVerification, Middleware(sessionManager, service, AuthenticatedUser))
 	group.POST("/change-password", h.changePassword, Middleware(sessionManager, service, AuthenticatedUser))
 
 	group.POST("/forgot-password", h.forgotPassword) // Sends the mail with the link
