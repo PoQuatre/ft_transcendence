@@ -97,3 +97,7 @@ type LoginResponse struct {
 type TwoFAMailValidateRequest struct {
 	Token string `json:"token" validate:"required" example:"a1b2c3d4-e5f6-7890-abcd-1234567890ab"`
 }
+
+type UpdateEmail2FARequest struct {
+	Enabled bool `json:"enabled" example:"true"`
+}

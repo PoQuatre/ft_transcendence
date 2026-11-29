@@ -610,3 +610,20 @@ func (s *Service) GetDataFromUser(ctx context.Context, userID uuid.UUID) (*DataE
 	}
 	return userData, nil
 }
+
+func (s *Service) SetEmail2FA(ctx context.Context, userID uuid.UUID, enabled bool) error {
+	if enabled {
+		user, err := s.repo.GetUserByID(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if !user.Verified {
+			return ErrEmailNotValidated
+		}
+	}
+
+	if err := s.repo.SetEmail2FA(ctx, userID, enabled); err != nil {
+		return err
+	}
+	return nil
+}

@@ -50,13 +50,15 @@ func RegisterRoutes(group *echo.Group, service *Service, sessionManager *scs.Ses
 	group.DELETE("/api-key", h.deleteAPIKey, Middleware(sessionManager, service, VerifiedUser))
 
 	group.POST("/2fa/email/verify", h.verify2FAMailLogin)
+	group.PATCH("/2fa/email", h.updateEmail2FA, Middleware(sessionManager, service, AuthenticatedUser)) // Sent by the link in the mail
 }
 
 func apiError(err error) error {
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return echo.NewHTTPError(http.StatusNotFound, err.Error())
-	case errors.Is(err, ErrInvalidCredentials):
+	case errors.Is(err, ErrInvalidCredentials),
+		errors.Is(err, ErrEmailNotValidated):
 		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
 	case errors.Is(err, ErrAlreadyExists),
 		errors.Is(err, ErrEmailAlreadyExists),
@@ -65,6 +67,41 @@ func apiError(err error) error {
 	default:
 		return err
 	}
+}
+
+// updateEmail2FA godoc
+// @Summary      Enable or disable email 2FA
+// @Description  Updates the email two-factor authentication setting for the authenticated user. Requires a verified email address to enable.
+// @Tags         Auth
+// @Accept       json
+// @Produce      json
+// @Param        settings body auth.UpdateEmail2FARequest true "Email 2FA toggle"
+// @Success      200 {object} map[string]string "email 2fa updated"
+// @Failure      400 {object} map[string]string "invalid request body or email not verified"
+// @Failure      401 {object} map[string]string "unauthorized"
+// @Failure      500 {object} map[string]string "internal server error"
+// @Router       /api/auth/2fa/email [patch]
+func (h *handler) updateEmail2FA(c *echo.Context) error {
+	ctx := c.Request().Context()
+	userID, ok := UserID(ctx)
+	if !ok {
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
+	}
+
+	var req UpdateEmail2FARequest
+	if err := c.Bind(&req); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
+	}
+
+	if err := h.service.SetEmail2FA(ctx, userID, req.Enabled); err != nil {
+		return apiError(err)
+	}
+
+	msg := "email 2FA disabled"
+	if req.Enabled {
+		msg = "email 2FA enabled"
+	}
+	return c.JSON(http.StatusOK, map[string]string{"message": msg})
 }
 
 // verify2FAMailLogin godoc

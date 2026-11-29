@@ -18,6 +18,7 @@ var (
 	ErrAlreadyExists         = errors.New("email or username already used")
 	ErrUsernameAlreadyExists = errors.New("username already used")
 	ErrEmailAlreadyExists    = errors.New("email already used")
+	ErrEmailNotValidated     = errors.New("email not validated")
 )
 
 type Repository interface {
@@ -67,6 +68,7 @@ type Repository interface {
 	DeleteEmail2FAToken(ctx context.Context, tokenID uuid.UUID) error
 	DeleteEmail2FATokenByUserID(ctx context.Context, userID uuid.UUID) error
 
+	SetEmail2FA(ctx context.Context, userID uuid.UUID, enabled bool) error
 	GetUser2FA(ctx context.Context, userID uuid.UUID) (*User2FA, error)
 	CreateUser2FA(ctx context.Context, userID uuid.UUID) (*User2FA, error)
 	DeleteUser2FA(ctx context.Context, userID uuid.UUID) error
@@ -593,4 +595,23 @@ func (r *bunRepository) DeleteUser2FA(ctx context.Context, userID uuid.UUID) err
 		Where("user_id = ?", userID).
 		Exec(ctx)
 	return err
+}
+
+func (r *bunRepository) SetEmail2FA(ctx context.Context, userID uuid.UUID, enabled bool) error {
+	res, err := r.db.NewUpdate().
+		Model((*User2FA)(nil)).
+		Set("email_enabled = ?", enabled).
+		Where("user_id = ?", userID).
+		Exec(ctx)
+	if err != nil {
+		return err
+	}
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
