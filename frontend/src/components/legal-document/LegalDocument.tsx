@@ -25,7 +25,7 @@ const PANEL =
 export function LegalDocument(props: LegalDocumentProps) {
   return (
     <div class="relative isolate flex-1 bg-background font-sans text-text-primary">
-      <Title>{props.title} - Cybercore</Title>
+      <Title>{props.title} - FT_TRANSCENDENCE</Title>
 
       <div
         aria-hidden="true"
@@ -91,7 +91,7 @@ export function LegalDocument(props: LegalDocumentProps) {
               </span>
             </h1>
             <p class="font-label-mono-caps text-label-mono-caps text-text-muted uppercase">
-              Last updated [DATE] // Version 0.1
+              Last updated 29 Nov 2026 // Version 1.0
             </p>
             <Separator class="mt-space-lg bg-border-subtle/85" />
           </section>
