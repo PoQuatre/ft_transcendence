@@ -34,6 +34,9 @@ type Repository interface {
 
 	GetUserVerificationByID(ctx context.Context, id uuid.UUID) (*UserVerify, error)
 	CreateUserVerification(ctx context.Context, user *UserVerify) (*UserVerify, error)
+	GetNewMailVerificationByID(ctx context.Context, id uuid.UUID) (*NewMailVerify, error)
+	CreateNewMailVerification(ctx context.Context, user *NewMailVerify) (*NewMailVerify, error)
+	DeleteNewMailVerification(ctx context.Context, id uuid.UUID) error
 
 	MarkEmailAsVerified(ctx context.Context, UserID uuid.UUID) error
 
@@ -202,6 +205,38 @@ func (r *bunRepository) SetNewPasswordToUser(ctx context.Context, user *User, pa
 	return user, nil
 }
 
+func (r *bunRepository) GetNewMailVerificationByID(ctx context.Context, id uuid.UUID) (*NewMailVerify, error) {
+	verif := new(NewMailVerify)
+	err := r.db.NewSelect().Model(verif).Where("user_id = ?", id).Scan(ctx)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return verif, nil
+}
+
+func (r *bunRepository) DeleteNewMailVerification(ctx context.Context, userID uuid.UUID) error {
+	_, err := r.db.NewDelete().Table("new_mail_verifications").Where("user_id = ?", userID).Exec(ctx)
+	return err
+}
+
+func (r *bunRepository) CreateNewMailVerification(ctx context.Context, user *NewMailVerify) (*NewMailVerify, error) {
+	_, err := r.db.NewInsert().
+		Model(user).
+		On("CONFLICT (user_id) DO UPDATE").
+		Set("code = EXCLUDED.code").
+		Set("email = EXCLUDED.email").
+		Set("ends_at = EXCLUDED.ends_at").
+		Returning("*").
+		Exec(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return user, nil
+}
+
 func (r *bunRepository) CreateUserVerification(ctx context.Context, user *UserVerify) (*UserVerify, error) {
 	_, err := r.db.NewInsert().
 		Model(user).
@@ -254,7 +289,7 @@ func (r *bunRepository) GetUserByID(ctx context.Context, id uuid.UUID) (*User, e
 
 func (r *bunRepository) GetUserByUsername(ctx context.Context, username string) (*User, error) {
 	user := new(User)
-	err := r.db.NewSelect().Model(user).Where("username = ?", username).Scan(ctx)
+	err := r.db.NewSelect().Model(user).Where("LOWER(username) = LOWER(?)", username).Scan(ctx)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
