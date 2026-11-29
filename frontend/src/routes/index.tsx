@@ -128,7 +128,7 @@ export default function Home() {
       <ArenaBackground />
 
       {/* Conteneur principal */}
-      <div class="relative z-10 max-w-7xl mx-auto px-4 lg:px-8 py-8 space-y-8">
+      <div class="relative z-10 container mx-auto px-margin py-8 space-y-8">
         {/* =================================================================
             1. SECTION HERO & TITRE
             ================================================================= */}

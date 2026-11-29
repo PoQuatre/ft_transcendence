@@ -795,9 +795,9 @@ export default function Leaderboard() {
           font-body-sm text-body-sm scheme-dark
         "
     >
-      <Title>Arena Leaderboard — Transcedance</Title>
+      <Title>Leaderboard - FT_TRANSCENDENCE</Title>
       <ArenaBackground />
-      <main class="arena-main container relative z-10 mx-auto max-w-7xl px-4 lg:px-8 pt-8 pb-8 md:pb-12">
+      <main class="arena-main container relative z-10 mx-auto px-margin pt-8 pb-8 md:pb-12">
         <section class="arena-intro mb-8 space-y-2 border-b border-border-subtle/85 pb-6">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center space-x-2">

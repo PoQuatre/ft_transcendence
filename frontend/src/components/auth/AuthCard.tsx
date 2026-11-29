@@ -83,7 +83,7 @@ export const AuthCard: Component<AuthCardProps> = (props) => {
   const copy = () => COPY[props.mode];
 
   return (
-    <section class="relative z-10 flex flex-1 items-center justify-center px-4 py-12">
+    <section class="relative z-10 container mx-auto flex flex-1 items-center justify-center px-margin py-12">
       <div class="w-full max-w-md">
         <Card variant="chamfer">
           <div class="flex items-center justify-between border-b border-border-subtle/60 px-space-lg py-space-sm">

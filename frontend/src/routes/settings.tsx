@@ -45,7 +45,7 @@ export default function Settings() {
     <>
       <Title>Settings - FT_TRANSCENDENCE</Title>
       <ArenaBackground />
-      <section class="relative z-10 flex flex-1 justify-center px-4 py-12">
+      <section class="relative z-10 container mx-auto flex flex-1 justify-center px-margin py-12">
         <div class="w-full max-w-3xl">
           <Show
             when={currentUser()}
