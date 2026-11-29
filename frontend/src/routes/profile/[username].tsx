@@ -4,8 +4,9 @@ import { Show } from 'solid-js';
 
 import { IdentityCard } from '~/components/profile/IdentityCard';
 import { PilotStatsPanel } from '~/components/profile/PilotStatsPanel';
-import { FOCUS_PRIMARY, ProfileBackdrop } from '~/components/profile/shared';
+import { FOCUS_PRIMARY } from '~/components/profile/shared';
 import { buttonVariants } from '~/components/ui';
+import { ArenaBackground } from '~/layout/ArenaBackground';
 import { useSessionUser } from '~/lib/auth';
 import { MOCK_STATS } from '~/lib/profile';
 import { cn } from '~/lib/utils';
@@ -23,8 +24,8 @@ export default function PilotProfile(props: RouteProps<'/profile/:username'>) {
   return (
     <>
       <Title>{`${username()} - FT_TRANSCENDENCE`}</Title>
-      <ProfileBackdrop />
-      <div class="relative z-10 mx-auto w-full max-w-7xl px-4 py-8 lg:px-8">
+      <ArenaBackground />
+      <div class="relative z-10 container mx-auto px-margin py-8">
         <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <IdentityCard
             username={username()}

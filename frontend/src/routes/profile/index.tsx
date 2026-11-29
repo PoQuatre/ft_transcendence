@@ -11,9 +11,9 @@ import {
   Pager,
   PANEL,
   PanelHeading,
-  ProfileBackdrop,
 } from '~/components/profile/shared';
 import { Avatar, Badge } from '~/components/ui';
+import { ArenaBackground } from '~/layout/ArenaBackground';
 import { useSessionUser } from '~/lib/auth';
 import { listFriends } from '~/lib/friends';
 import { MOCK_STATS } from '~/lib/profile';
@@ -76,8 +76,8 @@ export default function Profile() {
   return (
     <>
       <Title>Profile - FT_TRANSCENDENCE</Title>
-      <ProfileBackdrop />
-      <div class="relative z-10 mx-auto w-full max-w-7xl px-4 py-8 lg:px-8">
+      <ArenaBackground />
+      <div class="relative z-10 container mx-auto px-margin py-8">
         <Show
           when={session()}
           fallback={

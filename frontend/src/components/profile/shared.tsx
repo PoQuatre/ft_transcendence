@@ -10,18 +10,6 @@ import { cn } from '~/lib/utils';
 export const PANEL =
   'relative min-w-0 overflow-hidden rounded-lg border border-border-subtle/85 bg-surface-1/90 p-space-md shadow-card-inner backdrop-blur-md md:p-space-lg';
 
-// Arrière-plan d'ambiance commun aux autres pages (grille + halos).
-export function ProfileBackdrop() {
-  return (
-    <div aria-hidden="true" class="pointer-events-none fixed inset-0 z-0">
-      <div class="absolute inset-0 tactical-grid opacity-80" />
-      <div class="absolute -top-48 -left-32 h-96 w-96 rounded-pill bg-accent-primary/15 blur-3xl" />
-      <div class="absolute top-1/3 -right-48 h-96 w-96 rounded-pill bg-accent-secondary/15 blur-3xl" />
-      <div class="absolute -bottom-48 left-1/3 h-96 w-96 rounded-pill bg-accent-secondary/10 blur-3xl" />
-    </div>
-  );
-}
-
 // En-tête de carte : sur-titre coloré + titre, séparés du contenu.
 export function PanelHeading(props: {
   id: string;
