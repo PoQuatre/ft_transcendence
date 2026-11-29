@@ -4,6 +4,7 @@ import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, For, Show } from 'solid-js';
 
 import { IdentityCard } from '~/components/profile/IdentityCard';
+import { MatchHistory } from '~/components/profile/MatchHistory';
 import { PilotStatsPanel } from '~/components/profile/PilotStatsPanel';
 import {
   FOCUS_PRIMARY,
@@ -229,6 +230,8 @@ export default function Profile() {
                   </Show>
                 </div>
               </section>
+
+              <MatchHistory username={user().username} class="lg:col-span-12" />
             </div>
           )}
         </Show>

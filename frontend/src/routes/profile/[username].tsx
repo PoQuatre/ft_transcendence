@@ -3,6 +3,7 @@ import type { RouteProps } from '@solidjs/router';
 import { Show } from 'solid-js';
 
 import { IdentityCard } from '~/components/profile/IdentityCard';
+import { MatchHistory } from '~/components/profile/MatchHistory';
 import { PilotStatsPanel } from '~/components/profile/PilotStatsPanel';
 import { FOCUS_PRIMARY } from '~/components/profile/shared';
 import { buttonVariants } from '~/components/ui';
@@ -53,6 +54,8 @@ export default function PilotProfile(props: RouteProps<'/profile/:username'>) {
           <div class="grid min-w-0 lg:col-span-12">
             <PilotStatsPanel stats={MOCK_STATS} />
           </div>
+
+          <MatchHistory username={username()} class="lg:col-span-12" />
         </div>
       </div>
     </>
