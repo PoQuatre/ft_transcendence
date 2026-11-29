@@ -94,8 +94,21 @@ describe('<Profile />', () => {
   });
 
   test('asks an unverified pilot to verify their email', async () => {
-    mockFetch(403, { message: 'you need to verify your mail' });
-    setCurrentUser({ ...me, verified: false });
+    // /api/auth/me répond, seules les routes d'amis refusent le compte.
+    const unverified = { ...me, verified: false };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async (input) => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        return input === '/api/auth/me'
+          ? new Response(JSON.stringify(unverified), { status: 200 })
+          : new Response(
+              JSON.stringify({ message: 'you need to verify your mail' }),
+              { status: 403 },
+            );
+      }),
+    );
+    setCurrentUser(unverified);
     const view = render(() => <Profile />);
 
     const friends = within(
@@ -109,5 +122,14 @@ describe('<Profile />', () => {
     expect(
       view.getByRole('link', { name: '! EMAIL NOT VERIFIED' }),
     ).toHaveAttribute('href', '/settings');
+    // Le 403 relit la session : la liste ne doit pas repartir en boucle.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const friendsCalls = vi
+      .mocked(fetch)
+      .mock.calls.filter(
+        ([url]) =>
+          typeof url === 'string' && url.startsWith('/api/friends/list'),
+      );
+    expect(friendsCalls).toHaveLength(1);
   });
 });

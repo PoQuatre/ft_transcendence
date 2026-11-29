@@ -256,8 +256,22 @@ export type AuthUser = {
 // 1. Signal d'état global accessible par toute l'application (Header, Lobby, etc.)
 // undefined : session pas encore vérifiée (SSR, ou getMe() en cours).
 // null : vérifiée, personne n'est connecté.
+// Relire le même compte ne notifie rien : sinon chaque erreur d'API, qui
+// relance /api/auth/me, réveillait les effets qui suivent currentUser.
+const sameUser = (
+  a: AuthUser | null | undefined,
+  b: AuthUser | null | undefined,
+) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.id === b.id &&
+    a.username === b.username &&
+    a.email === b.email &&
+    a.verified === b.verified);
+
 export const [currentUser, setCurrentUser] = createRoot(() =>
-  createSignal<AuthUser | null | undefined>(undefined),
+  createSignal<AuthUser | null | undefined>(undefined, { equals: sameUser }),
 );
 
 // currentUser() vu par une page rendue côté serveur. Le serveur ne connaît pas
