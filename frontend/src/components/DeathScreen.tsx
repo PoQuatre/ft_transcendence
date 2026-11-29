@@ -12,7 +12,6 @@ export type DeathScreenProps = {
   death: Death;
   players: LobbyPlayer[];
   selfId?: string;
-  onRespawn: () => void;
 };
 
 export const DeathScreen: Component<DeathScreenProps> = (props) => {
@@ -22,9 +21,6 @@ export const DeathScreen: Component<DeathScreenProps> = (props) => {
     const timer = setInterval(() => {
       const t = performance.now();
       setNow(t);
-      if (t - props.death.receivedAt >= props.death.respawnMs) {
-        props.onRespawn();
-      }
     }, 100);
     return () => clearInterval(timer);
   });

@@ -3,7 +3,6 @@ import { type Component, createSignal, For, onSettled, Show } from 'solid-js';
 import type { LobbyPlayer } from './ScoreBar';
 
 export type MatchResult = {
-  winnerId: string;
   players: LobbyPlayer[];
   nextRoundMs: number;
   receivedAt: number;
@@ -12,7 +11,6 @@ export type MatchResult = {
 export type MatchEndScreenProps = {
   result: MatchResult;
   selfId?: string;
-  onDone: () => void;
 };
 
 // Classement final : meilleure XP en premier, à égalité le plus de kills.
@@ -30,26 +28,38 @@ export const MatchEndScreen: Component<MatchEndScreenProps> = (props) => {
     const timer = setInterval(() => {
       const t = performance.now();
       setNow(t);
-      if (t - props.result.receivedAt >= props.result.nextRoundMs) {
-        props.onDone();
-      }
     }, 250);
     return () => clearInterval(timer);
   });
 
   const players = () => ranked(props.result.players);
-  const winner = () =>
-    props.result.players.find((p) => p.id === props.result.winnerId);
-  const won = () =>
-    props.selfId !== undefined && props.selfId === props.result.winnerId;
-  const rank = () => players().findIndex((p) => p.id === props.selfId) + 1;
+  const winners = () => {
+    const [first] = players();
+    if (!first?.xp) return [];
+    return players().filter(
+      (p) => p.xp === first.xp && (p.kills ?? 0) === (first.kills ?? 0),
+    );
+  };
+  const won = () => winners().some((p) => p.id === props.selfId);
+  const playerRank = (player: LobbyPlayer) =>
+    1 +
+    players().filter(
+      (p) =>
+        (p.xp ?? 0) > (player.xp ?? 0) ||
+        ((p.xp ?? 0) === (player.xp ?? 0) &&
+          (p.kills ?? 0) > (player.kills ?? 0)),
+    ).length;
+  const rank = () => {
+    const self = players().find((p) => p.id === props.selfId);
+    return self ? playerRank(self) : 0;
+  };
   const left = () =>
     Math.max(0, props.result.nextRoundMs - (now() - props.result.receivedAt));
   const nextRound = () => Math.ceil(left() / 1000);
-  // Le serveur envoie un winnerId vide quand personne n'a marqué.
   const title = () => {
+    if (winners().length > 1) return 'Tie';
     if (won()) return 'You win';
-    const name = winner()?.username;
+    const name = winners()[0]?.username;
     return name ? `${name} wins` : 'No winner';
   };
 
@@ -104,7 +114,7 @@ export const MatchEndScreen: Component<MatchEndScreenProps> = (props) => {
           </thead>
           <tbody>
             <For each={players()}>
-              {(player, index) => (
+              {(player) => (
                 <tr
                   class={[
                     'border-t border-border-subtle/60',
@@ -114,10 +124,12 @@ export const MatchEndScreen: Component<MatchEndScreenProps> = (props) => {
                   ]}
                   aria-current={player.id === props.selfId ? 'true' : undefined}
                 >
-                  <td class="py-1.5 pl-1 text-text-muted">{index() + 1}</td>
+                  <td class="py-1.5 pl-1 text-text-muted">
+                    {playerRank(player)}
+                  </td>
                   <td class="py-1.5">
                     {player.username}
-                    <Show when={player.id === props.result.winnerId}>
+                    <Show when={winners().some((p) => p.id === player.id)}>
                       <span class="ml-2 text-[10px] text-warning-foreground">
                         ★ WINNER
                       </span>

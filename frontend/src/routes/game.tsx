@@ -121,17 +121,17 @@ export default function GamePage() {
             });
           } else if (message.type === 'PlayerRespawned') {
             setDeath(undefined);
+          } else if (message.type === 'RoundStarted') {
+            setDeath(undefined);
+            setMatchEnd(undefined);
           } else if (
             message.type === 'MatchEnded' &&
-            'winnerId' in message &&
-            typeof message.winnerId === 'string' &&
             'players' in message &&
             Array.isArray(message.players) &&
             message.players.every(isPlayer)
           ) {
             setDeath(undefined);
             setMatchEnd({
-              winnerId: message.winnerId,
               players: message.players.map(toPlayer),
               nextRoundMs:
                 ('nextRoundMs' in message
@@ -223,17 +223,12 @@ export default function GamePage() {
                     death={dead()}
                     players={current().players}
                     selfId={current().selfId}
-                    onRespawn={() => setDeath(undefined)}
                   />
                 )}
               </Show>
               <Show when={matchEnd()}>
                 {(result) => (
-                  <MatchEndScreen
-                    result={result()}
-                    selfId={current().selfId}
-                    onDone={() => setMatchEnd(undefined)}
-                  />
+                  <MatchEndScreen result={result()} selfId={current().selfId} />
                 )}
               </Show>
             </div>
