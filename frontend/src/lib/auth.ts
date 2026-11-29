@@ -435,12 +435,32 @@ export async function getEmailTwoFactor(): Promise<
   };
 }
 
-// PATCH /api/auth/2fa/email { enabled } -> 200, 400 "email not validated".
-export async function setEmailTwoFactor(enabled: boolean): Promise<AuthResult> {
-  const result = await sendAuthenticated('PATCH', '/api/auth/2fa/email', {
+const WRONG_PASSWORD: Extract<AuthResult, { ok: false }> = {
+  ok: false,
+  title: 'Wrong password',
+  message: 'Mot de passe incorrect.',
+};
+
+// PATCH /api/auth/2fa/email { password, enabled } -> 200, 400 "email not
+// validated", 400 "invalid email or password" si le mot de passe est faux.
+// Ici seul le mot de passe est saisi : on ne parle pas d'email à l'utilisateur.
+export async function setEmailTwoFactor(
+  enabled: boolean,
+  password: string,
+): Promise<AuthResult> {
+  const reply = await call('PATCH', '/api/auth/2fa/email', {
+    password,
     enabled,
   });
+  if (
+    reply?.message === 'invalid email or password' ||
+    reply?.message === 'invalid password'
+  ) {
+    return WRONG_PASSWORD;
+  }
+  const result = toResult(reply);
   if (result.ok) await getMe();
+  else await refreshSession();
   return result;
 }
 
