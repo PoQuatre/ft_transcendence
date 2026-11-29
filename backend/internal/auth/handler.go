@@ -149,8 +149,8 @@ func (h *handler) changePassword(c *echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]string{"message": "password successfully changed."})
 }
 
-// confirmEmailVerification godoc
-// @Summary      Confirm email verification
+// confirmNewEmailVerification godoc
+// @Summary      Confirm new email verification
 // @Description  Requires the session cookie from login. Validates the user's email using the verification code sent by email.
 // @Tags         Verification
 // @Accept       json
@@ -160,7 +160,7 @@ func (h *handler) changePassword(c *echo.Context) error {
 // @Failure      400 {object} map[string]string "invalid request body or verification code"
 // @Failure      401 {object} map[string]string "unauthorized"
 // @Failure      500 {object} map[string]string "invalid session user id or internal server error"
-// @Router       /api/auth/verify-email/confirm [post].
+// @Router       /api/auth/verify-email/confirm-new-email [post].
 func (h *handler) confirmNewEmailVerification(c *echo.Context) error {
 	ctx := c.Request().Context()
 	var req MailVerificationRequest
