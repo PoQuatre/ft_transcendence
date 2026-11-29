@@ -9,7 +9,14 @@ import {
 } from 'solid-js';
 
 import { Badge, buttonVariants } from '~/components/ui';
-import { getMatchHistory, type Match, playerLabel } from '~/lib/matches';
+import { useSessionUser } from '~/lib/auth';
+import {
+  getMatchHistory,
+  listAllFriends,
+  type Match,
+  playerLabel,
+  type Viewer,
+} from '~/lib/matches';
 import { formatNumber } from '~/lib/profile';
 import { cn } from '~/lib/utils';
 
@@ -23,11 +30,22 @@ import {
 } from './shared';
 
 type HistoryResult = Awaited<ReturnType<typeof getMatchHistory>>;
+type Failure = Extract<HistoryResult, { ok: false }>;
 
 const ERROR_MESSAGES: Record<string, string> = {
   'Module offline': 'Match history is not available on the server yet.',
   'Uplink lost': 'Could not reach the server, please try again later.',
+  'Access denied': 'Log in to see the match history.',
+  'Private history': "Only your friends' match history is visible.",
 };
+
+// L'historique d'un autre pilote n'est visible que s'il est ton ami.
+const PRIVATE: Failure = {
+  ok: false,
+  title: 'Private history',
+  message: '',
+};
+const LOGGED_OUT: Failure = { ok: false, title: 'Access denied', message: '' };
 
 const errorMessage = (title: string): JSX.Element =>
   title === 'Email not verified'
@@ -43,8 +61,20 @@ const playedAt = (iso: string) =>
 const MatchRow: Component<{ match: Match }> = (props) => {
   const [open, setOpen] = createSignal(false);
   const rankingId = `match-ranking-${createUniqueId()}`;
-  const rank = () => props.match.players.findIndex((p) => p.self) + 1;
   const self = () => props.match.players.find((p) => p.self);
+  // Même rang que l'écran de fin : 1 + les joueurs strictement meilleurs,
+  // les ex æquo partagent donc leur place.
+  const rank = () => {
+    const me = self();
+    if (!me) return 0;
+    return (
+      1 +
+      props.match.players.filter(
+        (p) => p.xp > me.xp || (p.xp === me.xp && p.kills > me.kills),
+      ).length
+    );
+  };
+  const tie = () => props.match.players.filter((p) => p.winner).length > 1;
 
   return (
     <li class="rounded-md border border-border-subtle/60 bg-surface-2/40">
@@ -62,7 +92,7 @@ const MatchRow: Component<{ match: Match }> = (props) => {
           </span>
         </Show>
         <Show when={self()?.winner}>
-          <Badge variant="success">WIN</Badge>
+          <Badge variant="success">{tie() ? 'TIE' : 'WIN'}</Badge>
         </Show>
         <Show when={self()}>
           {(me) => (
@@ -166,24 +196,73 @@ const MatchRow: Component<{ match: Match }> = (props) => {
 };
 
 // Historique des parties d'un pilote, avec le classement de chaque partie.
-// Les invités apparaissent en [GUEST], les pilotes qui ne sont pas amis avec
-// celui qui regarde en [ANONYM] : c'est le serveur qui cache leur pseudo.
+// L'API prend l'id du pilote : le tien vient de la session, celui d'un ami de
+// ta liste d'amis. Dans les classements, seuls toi et tes amis gardent leur
+// pseudo : les autres pilotes apparaissent en [ANONYM], les invités en [GUEST].
 export const MatchHistory: Component<{ username: string; class?: string }> = (
   props,
 ) => {
+  const session = useSessionUser();
   const [result, setResult] = createSignal<HistoryResult>();
   const [page, setPage] = createSignal(1);
+  let target: { id: string; viewer: Viewer } | undefined;
 
-  const load = async (username: string, target: number) => {
+  const load = async (pageNumber: number) => {
+    if (!target) return;
     setResult(undefined);
-    setResult(await getMatchHistory(username, target));
-    setPage(target);
+    setResult(await getMatchHistory(target.id, target.viewer, pageNumber));
+    setPage(pageNumber);
   };
 
+  const open = async (
+    username: string,
+    me: { id: string; username: string },
+  ) => {
+    target = undefined;
+    setResult(undefined);
+    // Sans email vérifié, la liste d'amis est refusée : on voit quand même
+    // son propre historique.
+    const friends = await listAllFriends();
+    const list = friends.ok ? friends.friends : [];
+    const viewer: Viewer = {
+      selfId: me.id,
+      friendIds: new Set(list.map((friend) => friend.friend_id)),
+    };
+    const name = username.toLowerCase();
+    const id =
+      name === me.username.toLowerCase()
+        ? me.id
+        : list.find((friend) => friend.username.toLowerCase() === name)
+            ?.friend_id;
+    if (!id) {
+      setResult(friends.ok ? PRIVATE : friends);
+      return;
+    }
+    target = { id, viewer };
+    await load(1);
+  };
+
+  // Clé texte : relire la session (après un 401 ou un 403) remplace l'objet
+  // sans changer le pilote, et ne doit pas relancer le chargement.
   createEffect(
-    () => props.username,
-    (username) => {
-      void load(username, 1);
+    () => {
+      const me = session();
+      // undefined : session pas encore connue, on attend.
+      if (me === undefined) return undefined;
+      return JSON.stringify([props.username, me?.id, me?.username]);
+    },
+    (key) => {
+      if (!key) return;
+      const [username, id, name] = JSON.parse(key) as [
+        string,
+        string | undefined,
+        string | undefined,
+      ];
+      if (!id || !name) {
+        setResult(LOGGED_OUT);
+        return;
+      }
+      void open(username, { id, username: name });
     },
   );
 
@@ -223,7 +302,9 @@ export const MatchHistory: Component<{ username: string; class?: string }> = (
                   <Notice
                     variant={
                       err().title === 'Module offline' ||
-                      err().title === 'Email not verified'
+                      err().title === 'Email not verified' ||
+                      err().title === 'Private history' ||
+                      err().title === 'Access denied'
                         ? 'warning'
                         : 'destructive'
                     }
@@ -254,7 +335,7 @@ export const MatchHistory: Component<{ username: string; class?: string }> = (
                   label="Match history pagination"
                   page={page()}
                   totalPages={list().totalPages}
-                  onPage={(target) => void load(props.username, target)}
+                  onPage={(pageNumber) => void load(pageNumber)}
                 />
               </>
             )}

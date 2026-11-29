@@ -130,6 +130,7 @@ describe('<Profile />', () => {
         ([url]) =>
           typeof url === 'string' && url.startsWith('/api/friends/list'),
       );
-    expect(friendsCalls).toHaveLength(1);
+    // Une fois pour le panneau Friends, une fois pour l'historique des parties.
+    expect(friendsCalls).toHaveLength(2);
   });
 });
