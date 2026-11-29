@@ -118,4 +118,33 @@ describe('quick play lobby', () => {
     ).not.toHaveTextContent('WINNER');
     view.unmount();
   });
+
+  test('shows who destroyed the player and closes when the countdown ends', async () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const channel = new Channel();
+    setChannels({ control: channel as unknown as RTCDataChannel });
+    const view = render(() => <GamePage />);
+    channel.open();
+    channel.message({
+      type: 'LobbyState',
+      lobbyId: 'room',
+      selfId: '1',
+      players: [
+        { id: '1', username: 'Alice' },
+        { id: '2', username: 'Bob' },
+      ],
+    });
+    channel.message({ type: 'PlayerDied', killerId: '2', respawnMs: 5000 });
+
+    const screen = await view.findByRole('region', { name: 'You died' });
+    expect(screen).toHaveTextContent('Destroyed by Bob');
+    expect(screen).toHaveTextContent('5');
+
+    now.mockReturnValue(5100);
+    await waitFor(() =>
+      expect(view.queryByRole('region', { name: 'You died' })).toBeNull(),
+    );
+    now.mockRestore();
+    view.unmount();
+  });
 });

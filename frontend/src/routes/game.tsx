@@ -3,6 +3,7 @@ import { createEffect, createSignal, Show } from 'solid-js';
 
 import { useWebRTC } from '~/context/WebRTCContext';
 
+import { type Death, DeathScreen } from '../components/DeathScreen';
 import Game from '../components/Game';
 import { type MatchResult, MatchEndScreen } from '../components/MatchEndScreen';
 import { type LobbyPlayer, ScoreBar } from '../components/ScoreBar';
@@ -38,6 +39,7 @@ const toPlayer = (player: LobbyPlayer): LobbyPlayer => ({
 
 // Pause entre deux manches si le serveur ne la précise pas.
 const DEFAULT_NEXT_ROUND_MS = 10_000;
+const DEFAULT_RESPAWN_MS = 5000;
 
 export default function GamePage() {
   const network = useWebRTC();
@@ -45,6 +47,7 @@ export default function GamePage() {
   const [error, setError] = createSignal('');
   const [joining, setJoining] = createSignal(false);
   const [matchEnd, setMatchEnd] = createSignal<MatchResult>();
+  const [death, setDeath] = createSignal<Death>();
 
   function join(channel: RTCDataChannel) {
     if (channel.readyState !== 'open') return;
@@ -63,6 +66,7 @@ export default function GamePage() {
     (channel) => {
       setLobby(undefined);
       setMatchEnd(undefined);
+      setDeath(undefined);
       setJoining(false);
       setError('');
       if (!channel) return undefined;
@@ -71,6 +75,7 @@ export default function GamePage() {
       const onClose = () => {
         setLobby(undefined);
         setMatchEnd(undefined);
+        setDeath(undefined);
         setJoining(false);
       };
       const onMessage = (event: MessageEvent) => {
@@ -102,6 +107,20 @@ export default function GamePage() {
             });
             setJoining(false);
             setError('');
+          } else if (message.type === 'PlayerDied') {
+            setDeath({
+              killerId:
+                'killerId' in message && typeof message.killerId === 'string'
+                  ? message.killerId
+                  : undefined,
+              respawnMs:
+                ('respawnMs' in message
+                  ? count(message.respawnMs)
+                  : undefined) ?? DEFAULT_RESPAWN_MS,
+              receivedAt: performance.now(),
+            });
+          } else if (message.type === 'PlayerRespawned') {
+            setDeath(undefined);
           } else if (
             message.type === 'MatchEnded' &&
             'winnerId' in message &&
@@ -110,6 +129,7 @@ export default function GamePage() {
             Array.isArray(message.players) &&
             message.players.every(isPlayer)
           ) {
+            setDeath(undefined);
             setMatchEnd({
               winnerId: message.winnerId,
               players: message.players.map(toPlayer),
@@ -122,6 +142,7 @@ export default function GamePage() {
           } else if (message.type === 'GameLeft') {
             setLobby(undefined);
             setMatchEnd(undefined);
+            setDeath(undefined);
             setJoining(false);
           } else if (
             message.type === 'Error' &&
@@ -196,6 +217,16 @@ export default function GamePage() {
             />
             <div class="relative min-h-0 flex-1">
               <Game />
+              <Show when={!matchEnd() && death()}>
+                {(dead) => (
+                  <DeathScreen
+                    death={dead()}
+                    players={current().players}
+                    selfId={current().selfId}
+                    onRespawn={() => setDeath(undefined)}
+                  />
+                )}
+              </Show>
               <Show when={matchEnd()}>
                 {(result) => (
                   <MatchEndScreen
