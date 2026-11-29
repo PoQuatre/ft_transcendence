@@ -60,6 +60,14 @@ type Repository interface {
 	GetFriendRequestsToUserID(ctx context.Context, userID uuid.UUID) ([]string, error)
 	GetMessagesFromUserID(ctx context.Context, userID uuid.UUID) ([]MessageExport, error)
 	GetMatchesFromUserID(ctx context.Context, userID uuid.UUID) ([]MatchExport, error)
+
+	CreateEmail2FAToken(ctx context.Context, token *Email2FAToken) (*Email2FAToken, error)
+	GetEmail2FAToken(ctx context.Context, tokenHash string) (*Email2FAToken, error)
+	DeleteEmail2FAToken(ctx context.Context, tokenID uuid.UUID) error
+
+	GetUser2FA(ctx context.Context, userID uuid.UUID) (*User2FA, error)
+	CreateUser2FA(ctx context.Context, userID uuid.UUID) (*User2FA, error)
+	DeleteUser2FA(ctx context.Context, userID uuid.UUID) error
 }
 
 type bunRepository struct {
@@ -487,4 +495,77 @@ func (r *bunRepository) GetMatchesFromUserID(ctx context.Context, userID uuid.UU
 		OrderExpr("m.ended_at DESC, m.id DESC").
 		Scan(ctx, &matches)
 	return matches, err
+}
+
+func (r *bunRepository) CreateEmail2FAToken(ctx context.Context, token *Email2FAToken) (*Email2FAToken, error) {
+	if _, err := r.db.NewDelete().
+		Model((*Email2FAToken)(nil)).
+		Where("user_id = ?", token.UserID).
+		Exec(ctx); err != nil {
+		return nil, err
+	}
+
+	if _, err := r.db.NewInsert().
+		Model(token).
+		Exec(ctx); err != nil {
+		return nil, err
+	}
+	return token, nil
+}
+
+func (r *bunRepository) GetEmail2FAToken(ctx context.Context, tokenHash string) (*Email2FAToken, error) {
+	token := new(Email2FAToken)
+	err := r.db.NewSelect().
+		Model(token).
+		Where("token_hash = ?", tokenHash).
+		Scan(ctx)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return token, nil
+}
+
+func (r *bunRepository) DeleteEmail2FAToken(ctx context.Context, tokenID uuid.UUID) error {
+	_, err := r.db.NewDelete().
+		Model((*Email2FAToken)(nil)).
+		Where("id = ?", tokenID).
+		Exec(ctx)
+	return err
+}
+
+func (r *bunRepository) GetUser2FA(ctx context.Context, userID uuid.UUID) (*User2FA, error) {
+	cfg := new(User2FA)
+	err := r.db.NewSelect().
+		Model(cfg).
+		Where("user_id = ?", userID).
+		Scan(ctx)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return cfg, nil
+}
+
+func (r *bunRepository) CreateUser2FA(ctx context.Context, userID uuid.UUID) (*User2FA, error) {
+	user := &User2FA{UserID: userID}
+	if _, err := r.db.NewInsert().
+		Model(user).
+		On("CONFLICT (user_id) DO NOTHING").
+		Exec(ctx); err != nil {
+		return nil, err
+	}
+	return user, nil
+}
+
+func (r *bunRepository) DeleteUser2FA(ctx context.Context, userID uuid.UUID) error {
+	_, err := r.db.NewDelete().
+		Model((*User2FA)(nil)).
+		Where("user_id = ?", userID).
+		Exec(ctx)
+	return err
 }
