@@ -64,9 +64,17 @@ func TestMatchSaveIncludesPlayersWhoLeftAndCombinesAccounts(t *testing.T) {
 		return simulation.Stats{}
 	}
 	firstStats := play(first)
+	firstScore := room.scores()[1]
+	if firstScore.XP != firstStats.Kills*5+firstStats.DestroyedResources {
+		t.Fatalf("live total XP = %d, stats = %+v", firstScore.XP, firstStats)
+	}
 	s.leave(first)
 	second := join("second", account.String())
 	secondStats := play(second)
+	secondScore := room.scores()[1]
+	if secondScore.XP != firstScore.XP+secondStats.Kills*5+secondStats.DestroyedResources {
+		t.Fatalf("rejoined total XP = %d, previous = %+v, current = %+v", secondScore.XP, firstScore, secondStats)
+	}
 	s.leave(guest)
 	s.leave(second)
 	s.saveWG.Wait()

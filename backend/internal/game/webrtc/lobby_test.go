@@ -80,6 +80,35 @@ func TestJoinAfterDeadlineBeforeSimulationTick(t *testing.T) {
 	if joining.lobby != room || joining.entityID != 0 || len(room.world.States()) != 21 {
 		t.Fatal("late joiner entered the expired world")
 	}
+	s.finishMatch(room, room.deadline)
+	if len(room.results) != 1 {
+		t.Fatalf("results include a player who joined after the deadline: %+v", room.results)
+	}
+}
+
+func TestRejoiningResetsDeathTracking(t *testing.T) {
+	room := &lobby{world: simulation.New(), deadline: time.Now().Add(time.Minute)}
+	defer room.world.Close()
+	peer := &pion.PeerConnection{}
+	p := &player{ID: "player", deaths: 2, dead: true}
+	s := &Server{players: map[*pion.PeerConnection]*player{peer: p}, lobbies: []*lobby{room}}
+	s.control(peer, nil, pion.DataChannelMessage{IsString: true, Data: []byte(`{"type":"QuickPlayRequest"}`)})
+	if p.deaths != 0 || p.dead || p.entityID == 0 {
+		t.Fatalf("death tracking not reset on rejoin: %+v", p)
+	}
+}
+
+func TestLeavingAtDeadlineFreezesResultsBeforeRemoval(t *testing.T) {
+	room := &lobby{world: simulation.New(), deadline: time.Now().Add(-time.Second)}
+	defer room.world.Close()
+	first := &player{ID: "first", lobby: room, entityID: room.world.AddPlayer()}
+	second := &player{ID: "second", lobby: room, entityID: room.world.AddPlayer()}
+	room.players = []*player{first, second}
+	s := &Server{lobbies: []*lobby{room}}
+	s.leave(first)
+	if len(room.results) != 2 || room.results[0].ID != "first" {
+		t.Fatalf("departing player missing from results: %+v", room.results)
+	}
 }
 
 func TestSimulationFreezesDuringPostGame(t *testing.T) {

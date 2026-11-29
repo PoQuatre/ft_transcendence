@@ -29,16 +29,46 @@ func (s *Server) simulate() {
 				}
 				wasPostGame := room.postGame
 				if !room.advance(now) {
+					if !wasPostGame && room.postGame {
+						for _, p := range room.players {
+							sendResults(p.channel, room)
+						}
+					}
 					continue
 				}
 				if wasPostGame || room.saved {
 					room.saved = false
 					room.stats = nil
 					for _, p := range room.players {
+						p.deaths = 0
+						p.dead = false
 						room.joinGame(p)
+						sendControl(p.channel, map[string]any{"type": "RoundStarted"})
 					}
+					s.broadcast(room)
 				}
 				room.world.Step()
+				for _, p := range room.players {
+					stats := room.world.PlayerStats(p.entityID)
+					if stats.Deaths > p.deaths {
+						p.deaths, p.dead = stats.Deaths, true
+						killer := ""
+						for _, other := range room.players {
+							if other.entityID == stats.KillerID {
+								killer = other.ID
+								break
+							}
+						}
+						sendControl(p.channel, map[string]any{"type": "PlayerDied", "killerId": killer, "respawnMs": 5000})
+					}
+					if p.dead && room.world.PlayerAlive(p.entityID) {
+						p.dead = false
+						sendControl(p.channel, map[string]any{"type": "PlayerRespawned"})
+					}
+				}
+				if room.world.Tick%simulation.TickRate == 0 {
+					s.broadcast(room)
+				}
 				if room.world.Tick%3 == 0 {
 					room.states = room.world.AppendStates(room.states[:0])
 					for _, p := range room.players {
@@ -100,7 +130,6 @@ func (room *lobby) advance(now time.Time) bool {
 	if !room.postGame {
 		room.postGame = true
 		room.deadline = room.deadline.Add(10 * time.Second)
-		// TODO: Send the finished game's leaderboard over the control channel.
 		if now.Before(room.deadline) {
 			return false
 		}

@@ -14,6 +14,195 @@ import (
 	"github.com/PoQuatre/ft_transcendence/backend/internal/game/simulation"
 )
 
+func TestControlReportsRoundAndRestart(t *testing.T) {
+	server, err := New(0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if closeErr := server.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	})
+	connect := func() chan []byte {
+		t.Helper()
+		client, connectErr := pion.NewPeerConnection(pion.Configuration{})
+		if connectErr != nil {
+			t.Fatal(connectErr)
+		}
+		t.Cleanup(func() {
+			if closeErr := client.Close(); closeErr != nil {
+				t.Error(closeErr)
+			}
+		})
+		control, channelErr := client.CreateDataChannel("control", nil)
+		if channelErr != nil {
+			t.Fatal(channelErr)
+		}
+		messages := make(chan []byte, 32)
+		control.OnMessage(func(message pion.DataChannelMessage) {
+			select {
+			case messages <- message.Data:
+			default:
+			}
+		})
+		control.OnOpen(func() {
+			if sendErr := control.SendText(`{"type":"QuickPlayRequest"}`); sendErr != nil {
+				t.Error(sendErr)
+			}
+		})
+		offer, offerErr := client.CreateOffer(nil)
+		if offerErr != nil {
+			t.Fatal(offerErr)
+		}
+		gathered := pion.GatheringCompletePromise(client)
+		if setErr := client.SetLocalDescription(offer); setErr != nil {
+			t.Fatal(setErr)
+		}
+		<-gathered
+		answer, answerErr := server.answer(t.Context(), *client.LocalDescription(), Identity{})
+		if answerErr != nil {
+			t.Fatal(answerErr)
+		}
+		if setErr := client.SetRemoteDescription(*answer); setErr != nil {
+			t.Fatal(setErr)
+		}
+		return messages
+	}
+	type message struct {
+		Type        string        `json:"type"`
+		SelfID      string        `json:"selfId"`
+		Players     []scorePlayer `json:"players"`
+		RemainingMs int64         `json:"remainingMs"`
+		NextRoundMs int64         `json:"nextRoundMs"`
+		KillerID    string        `json:"killerId"`
+	}
+	receive := func(messages <-chan []byte, want string) message {
+		t.Helper()
+		timeout := time.After(5 * time.Second)
+		for {
+			select {
+			case data := <-messages:
+				var body message
+				if parseErr := json.Unmarshal(data, &body); parseErr != nil {
+					t.Fatal(parseErr)
+				}
+				if body.Type == want {
+					return body
+				}
+			case <-timeout:
+				t.Fatalf("timed out waiting for %s", want)
+			}
+		}
+	}
+	messages := connect()
+	state := receive(messages, "LobbyState")
+	if len(state.Players) != 1 {
+		t.Fatalf("invalid players: %v", state)
+	}
+	first := state.Players[0]
+	if state.SelfID != first.ID || first.XP != 0 || state.RemainingMs <= 0 {
+		t.Fatalf("invalid lobby state: %v", state)
+	}
+	victimMessages := connect()
+	victimState := receive(victimMessages, "LobbyState")
+	server.mu.Lock()
+	room := server.lobbies[0]
+	var shooter, victim *player
+	for _, p := range room.players {
+		if p.ID == state.SelfID {
+			shooter = p
+		}
+		if p.ID == victimState.SelfID {
+			victim = p
+		}
+	}
+	if shooter == nil || victim == nil {
+		server.mu.Unlock()
+		t.Fatal("missing players")
+	}
+	for tick := uint32(1); tick <= 5000 && room.world.PlayerStats(victim.entityID).Deaths == 0; tick++ {
+		var from, to simulation.State
+		for _, entity := range room.world.States() {
+			if entity.ID == shooter.entityID {
+				from = entity
+			}
+			if entity.ID == victim.entityID {
+				to = entity
+			}
+		}
+		dx, dy := float64(to.X-from.X), float64(to.Y-from.Y)
+		angle := math.Atan2(dy, dx)
+		if angle < 0 {
+			angle += 2 * math.Pi
+		}
+		var x, y int8
+		if distance := math.Hypot(dx, dy); distance > 15 {
+			x, y = int8(dx/distance*127), int8(dy/distance*127)
+		}
+		room.world.SetInput(shooter.entityID, simulation.Input{ID: tick, X: x, Y: y, Aim: uint16(angle * 65536 / (2 * math.Pi)), Buttons: simulation.Fire})
+		room.world.Step()
+	}
+	deathTick := room.world.Tick
+	killed := room.world.PlayerStats(victim.entityID).Deaths > 0
+	room.world.SetInput(shooter.entityID, simulation.Input{ID: 5001})
+	server.mu.Unlock()
+	if !killed {
+		t.Fatal("shooter did not destroy the other player")
+	}
+	death := receive(victimMessages, "PlayerDied")
+	if death.KillerID != shooter.ID {
+		t.Fatalf("incorrect killer: %+v", death)
+	}
+	wait := time.After(100 * time.Millisecond)
+waiting:
+	for {
+		select {
+		case data := <-victimMessages:
+			var body message
+			if parseErr := json.Unmarshal(data, &body); parseErr != nil {
+				t.Fatal(parseErr)
+			}
+			if body.Type == "PlayerRespawned" {
+				t.Fatal("respawn was announced before the delay")
+			}
+		case <-wait:
+			break waiting
+		}
+	}
+	server.mu.Lock()
+	for room.world.Tick < deathTick+simulation.TickRate*5-1 {
+		room.world.Step()
+	}
+	aliveEarly := room.world.PlayerAlive(victim.entityID)
+	server.mu.Unlock()
+	if aliveEarly {
+		t.Fatal("victim respawned before the five-second delay")
+	}
+	receive(victimMessages, "PlayerRespawned")
+	server.mu.Lock()
+	server.lobbies[0].deadline = time.Now()
+	server.mu.Unlock()
+	result := receive(messages, "MatchEnded")
+	if len(result.Players) != 2 || result.NextRoundMs <= 0 {
+		t.Fatalf("invalid result: %v", result)
+	}
+	late := connect()
+	lateState := receive(late, "LobbyState")
+	lateResult := receive(late, "MatchEnded")
+	if len(lateState.Players) != 3 || len(lateResult.Players) != 2 || lateResult.Players[0].ID != first.ID || lateResult.NextRoundMs <= 0 {
+		t.Fatalf("late joiner did not receive frozen results: state=%v result=%v", lateState, lateResult)
+	}
+	server.mu.Lock()
+	server.lobbies[0].deadline = time.Now()
+	server.mu.Unlock()
+	receive(messages, "RoundStarted")
+	state = receive(messages, "LobbyState")
+	if state.SelfID != first.ID {
+		t.Fatalf("missing identity after restart: %v", state)
+	}
+}
+
 func TestQuickPlayReceivesWorldState(t *testing.T) {
 	server, err := New(0, nil)
 	if err != nil {

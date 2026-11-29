@@ -28,8 +28,18 @@ type player struct {
 	ID           string `json:"id"`
 	Username     string `json:"username"`
 	accountID    string
+	deaths       int64
 	entityID     uint32
 	generation   byte
+	dead         bool
+}
+
+type scorePlayer struct {
+	ID       string `json:"id"`
+	Username string `json:"username"`
+	XP       int64  `json:"xp"`
+	Kills    int64  `json:"kills"`
+	Shapes   int64  `json:"shapes"`
 }
 
 type lobby struct {
@@ -39,6 +49,7 @@ type lobby struct {
 	id       string
 	players  []*player
 	states   []simulation.State
+	results  []scorePlayer
 	postGame bool
 	saved    bool
 }
@@ -89,6 +100,13 @@ func (room *lobby) collect(p *player) {
 func (s *Server) finishMatch(room *lobby, endedAt time.Time) {
 	if room.saved {
 		return
+	}
+	scores := room.scores()
+	room.results = nil
+	for i, p := range room.players {
+		if p.entityID != 0 {
+			room.results = append(room.results, scores[i])
+		}
 	}
 	room.saved = true
 	for _, p := range room.players {
@@ -167,6 +185,7 @@ func (s *Server) control(peer *pion.PeerConnection, channel *pion.DataChannel, m
 			room.players = append(room.players, p)
 			p.lobby = room
 			p.generation++
+			p.deaths, p.dead = 0, false
 			if !room.postGame && time.Now().Before(room.deadline) {
 				p.entityID = room.world.AddPlayer()
 				room.joinGame(p)
@@ -174,8 +193,14 @@ func (s *Server) control(peer *pion.PeerConnection, channel *pion.DataChannel, m
 				p.entityID = 0
 			}
 			s.broadcast(room)
+			if room.postGame {
+				sendResults(p.channel, room)
+			}
 		} else {
-			sendState(channel, p.lobby)
+			sendState(channel, p.lobby, p)
+			if p.lobby.postGame {
+				sendResults(channel, p.lobby)
+			}
 		}
 	case "LeaveGameRequest":
 		s.leave(p)
@@ -226,13 +251,34 @@ func (s *Server) leave(p *player) {
 
 func (s *Server) broadcast(room *lobby) {
 	for _, p := range room.players {
-		sendState(p.channel, room)
+		sendState(p.channel, room, p)
 	}
 }
 
-func sendState(channel *pion.DataChannel, room *lobby) {
-	// TODO: Send each player's XP, kills, shapes destroyed, and remaining time over the control channel.
-	sendControl(channel, map[string]any{"type": "LobbyState", "lobbyId": room.id, "players": room.players})
+func (room *lobby) scores() []scorePlayer {
+	players := make([]scorePlayer, 0, len(room.players))
+	for _, p := range room.players {
+		var kills, shapes int64
+		if entry := room.stats[p.participantKey()]; entry != nil {
+			kills, shapes = entry.Kills, entry.DestroyedResources
+		}
+		if !room.saved && p.entityID != 0 {
+			stats := room.world.PlayerStats(p.entityID)
+			kills += stats.Kills
+			shapes += stats.DestroyedResources
+		}
+		players = append(players, scorePlayer{ID: p.ID, Username: p.Username, XP: kills*5 + shapes, Kills: kills, Shapes: shapes})
+	}
+	return players
+}
+
+func sendState(channel *pion.DataChannel, room *lobby, p *player) {
+	remaining := max(int64(0), time.Until(room.deadline).Milliseconds())
+	sendControl(channel, map[string]any{"type": "LobbyState", "lobbyId": room.id, "selfId": p.ID, "players": room.scores(), "remainingMs": remaining})
+}
+
+func sendResults(channel *pion.DataChannel, room *lobby) {
+	sendControl(channel, map[string]any{"type": "MatchEnded", "players": room.results, "nextRoundMs": max(int64(0), time.Until(room.deadline).Milliseconds())})
 }
 
 func sendControl(channel *pion.DataChannel, value any) {
