@@ -191,6 +191,20 @@ function toError(
         title: 'No pending code',
         message: 'Aucun code en attente : demande-en un nouveau.',
       };
+    case 'no pending 2fa session':
+    case 'invalid pending 2fa session':
+      return {
+        ok: false,
+        title: 'Login expired',
+        message:
+          'La connexion en attente a expiré (10 minutes) ou a été ouverte dans un autre navigateur. Reconnecte-toi.',
+      };
+    case 'code must be 6 digits':
+      return {
+        ok: false,
+        title: 'Invalid code',
+        message: 'Le code contient exactement 6 chiffres.',
+      };
     case 'invalid or expired token':
     case 'token expired':
       return {
@@ -364,7 +378,8 @@ export async function getMe(): Promise<AuthUser | null> {
 }
 
 // twoFactor : le mot de passe est bon mais la connexion attend la 2FA
-// (method "email" : un lien de connexion vient d'être envoyé par mail).
+// (method "email" : un lien de connexion vient d'être envoyé par mail ;
+// "totp" : le code de l'application d'authentification est demandé).
 export type LoginResult =
   | { ok: true; twoFactor?: string }
   | Extract<AuthResult, { ok: false }>;
@@ -413,6 +428,25 @@ export async function login(payload: LoginPayload): Promise<LoginResult> {
 // ou après les 10 minutes de la connexion en attente.
 export async function verifyEmailTwoFactor(token: string): Promise<AuthResult> {
   const result = await post('/api/auth/2fa/email/verify', { token });
+  if (result.ok) await getMe();
+  return result;
+}
+
+const WRONG_TOTP_CODE: Extract<AuthResult, { ok: false }> = {
+  ok: false,
+  title: 'Invalid code',
+  message:
+    "Code incorrect : entre celui que ton application d'authentification affiche en ce moment.",
+};
+
+// Connexion avec la 2FA TOTP : POST /api/auth/2fa/totp/verify { code } -> 200
+// et la session est ouverte. Un code faux répond 400 "invalid email or
+// password" (même erreur que le login), traduite ici en code incorrect.
+// 401 "no pending 2fa session" après les 10 minutes de la connexion en attente.
+export async function verifyTotpTwoFactor(code: string): Promise<AuthResult> {
+  const reply = await call('POST', '/api/auth/2fa/totp/verify', { code });
+  if (reply?.message === 'invalid email or password') return WRONG_TOTP_CODE;
+  const result = toResult(reply);
   if (result.ok) await getMe();
   return result;
 }
