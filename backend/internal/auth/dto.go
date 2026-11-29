@@ -72,7 +72,7 @@ type MatchExport struct {
 type TwoFAData struct {
 	EmailEnabled    bool `json:"email_enabled"`
 	TOTPEnabled     bool `json:"totp_enabled"`
-	WebAuthnEnabled bool `json:"web_authn"`
+	WebAuthnEnabled bool `json:"webauth_enabled"`
 }
 
 type DataExport struct {

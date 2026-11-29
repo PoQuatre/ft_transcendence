@@ -51,6 +51,7 @@ func RegisterRoutes(group *echo.Group, service *Service, sessionManager *scs.Ses
 
 	group.POST("/2fa/email/verify", h.verify2FAMailLogin)
 	group.PATCH("/2fa/email", h.updateEmail2FA, Middleware(sessionManager, service, AuthenticatedUser)) // Sent by the link in the mail
+	group.GET("/2fa", h.get2FAInfos, Middleware(sessionManager, service, VerifiedUser))
 }
 
 func apiError(err error) error {
@@ -67,6 +68,29 @@ func apiError(err error) error {
 	default:
 		return err
 	}
+}
+
+// get2FAInfos godoc
+// @Summary      Get user 2FA settings
+// @Description  Retrieves the enabled status of all two-factor authentication methods (email, TOTP, WebAuthn) for the authenticated user.
+// @Tags         Auth
+// @Produce      json
+// @Success      200 {object} auth.TwoFAData "User 2FA status"
+// @Failure      401 {object} map[string]string "unauthorized"
+// @Failure      404 {object} map[string]string "2FA configuration not found"
+// @Failure      500 {object} map[string]string "internal server error"
+// @Router       /api/auth/2fa [get]
+func (h *handler) get2FAInfos(c *echo.Context) error {
+	ctx := c.Request().Context()
+	userID, ok := UserID(ctx)
+	if !ok {
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
+	}
+	data, err := h.service.Get2FAInfos(ctx, userID)
+	if err != nil {
+		return apiError(err)
+	}
+	return c.JSON(http.StatusOK, data)
 }
 
 // updateEmail2FA godoc

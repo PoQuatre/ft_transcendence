@@ -627,3 +627,16 @@ func (s *Service) SetEmail2FA(ctx context.Context, userID uuid.UUID, enabled boo
 	}
 	return nil
 }
+
+func (s *Service) Get2FAInfos(ctx context.Context, userID uuid.UUID) (*TwoFAData, error) {
+	activated2FAMethods, err := s.repo.GetUser2FA(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	twoFA := &TwoFAData{
+		EmailEnabled:    activated2FAMethods.EmailEnabled,
+		TOTPEnabled:     activated2FAMethods.TOTPEnabled,
+		WebAuthnEnabled: activated2FAMethods.WebAuthnEnabled,
+	}
+	return twoFA, nil
+}
