@@ -84,7 +84,7 @@ func apiError(err error) error {
 // @Success      200 {object} auth.TOTPSetupResponse "TOTP secret and QR code URL"
 // @Failure      401 {object} map[string]string "unauthorized"
 // @Failure      500 {object} map[string]string "internal server error"
-// @Router       /api/auth/2fa/totp/setup [post]
+// @Router       /api/auth/2fa/totp/setup [post].
 func (h *handler) setupTOTP(c *echo.Context) error {
 	ctx := c.Request().Context()
 	userID, ok := UserID(ctx)
@@ -112,7 +112,7 @@ func (h *handler) setupTOTP(c *echo.Context) error {
 // @Failure      401 {object} map[string]string "unauthorized"
 // @Failure      404 {object} map[string]string "totp setup not found"
 // @Failure      500 {object} map[string]string "internal server error"
-// @Router       /api/auth/2fa/totp/confirm [post]
+// @Router       /api/auth/2fa/totp/confirm [post].
 func (h *handler) confirmTOTP(c *echo.Context) error {
 	ctx := c.Request().Context()
 	userID, ok := UserID(ctx)
@@ -143,7 +143,7 @@ func (h *handler) confirmTOTP(c *echo.Context) error {
 // @Success      200 {object} map[string]string "totp 2fa disabled"
 // @Failure      401 {object} map[string]string "unauthorized"
 // @Failure      500 {object} map[string]string "internal server error"
-// @Router       /api/auth/2fa/totp [delete]
+// @Router       /api/auth/2fa/totp [delete].
 func (h *handler) disableTOTP(c *echo.Context) error {
 	ctx := c.Request().Context()
 	userID, ok := UserID(ctx)
@@ -169,7 +169,7 @@ func (h *handler) disableTOTP(c *echo.Context) error {
 // @Failure      400 {object} map[string]string "invalid request body or invalid code"
 // @Failure      401 {object} map[string]string "no pending 2fa session"
 // @Failure      500 {object} map[string]string "internal server error"
-// @Router       /api/auth/2fa/totp/verify [post]
+// @Router       /api/auth/2fa/totp/verify [post].
 func (h *handler) verify2FATOTPLogin(c *echo.Context) error {
 	ctx := c.Request().Context()
 
@@ -225,7 +225,7 @@ func (h *handler) verify2FATOTPLogin(c *echo.Context) error {
 // @Failure      401 {object} map[string]string "unauthorized"
 // @Failure      404 {object} map[string]string "2FA configuration not found"
 // @Failure      500 {object} map[string]string "internal server error"
-// @Router       /api/auth/2fa [get]
+// @Router       /api/auth/2fa [get].
 func (h *handler) get2FAInfos(c *echo.Context) error {
 	ctx := c.Request().Context()
 	userID, ok := UserID(ctx)
@@ -250,7 +250,7 @@ func (h *handler) get2FAInfos(c *echo.Context) error {
 // @Failure      400 {object} map[string]string "invalid request body or email not verified"
 // @Failure      401 {object} map[string]string "unauthorized"
 // @Failure      500 {object} map[string]string "internal server error"
-// @Router       /api/auth/2fa/email [patch]
+// @Router       /api/auth/2fa/email [patch].
 func (h *handler) updateEmail2FA(c *echo.Context) error {
 	ctx := c.Request().Context()
 	userID, ok := UserID(ctx)
@@ -289,7 +289,7 @@ func (h *handler) updateEmail2FA(c *echo.Context) error {
 // @Failure      400 {object} map[string]string "invalid request body, invalid token, or expired token"
 // @Failure      401 {object} map[string]string "no pending 2fa login or token does not match pending session"
 // @Failure      500 {object} map[string]string "failed to renew session or internal server error"
-// @Router       /api/auth/2fa/email/verify [post]
+// @Router       /api/auth/2fa/email/verify [post].
 func (h *handler) verify2FAMailLogin(c *echo.Context) error {
 	ctx := c.Request().Context()
 	var req TwoFAMailValidateRequest
@@ -532,7 +532,7 @@ func (h *handler) signup(c *echo.Context) error {
 // @Failure      400 {object} map[string]string "already logged in, invalid request body, or validation error"
 // @Failure      401 {object} map[string]string "invalid email or password"
 // @Failure      500 {object} map[string]string "failed to renew session or internal server error"
-// @Router       /api/auth/login [post]
+// @Router       /api/auth/login [post].
 func (h *handler) login(c *echo.Context) error {
 	if _, ok := UserID(c.Request().Context()); ok {
 		return echo.NewHTTPError(http.StatusBadRequest, "already logged in")

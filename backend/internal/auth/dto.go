@@ -90,8 +90,8 @@ type DataExport struct {
 
 type LoginResponse struct {
 	Message     string `json:"message" example:"logged in successfully"`
-	Requires2FA bool   `json:"2fa_required" example:"false"`
 	Method      string `json:"method,omitempty" example:"email"`
+	Requires2FA bool   `json:"2fa_required" example:"false"`
 }
 
 type TwoFAMailValidateRequest struct {

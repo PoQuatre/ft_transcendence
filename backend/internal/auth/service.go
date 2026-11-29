@@ -303,7 +303,7 @@ func (s *Service) SignUp(ctx context.Context, req SignupRequest) (*UserResponse,
 	_, err = s.repo.CreateUser2FA(ctx, createdUser.ID)
 	if err != nil {
 		// Avoids incomplete user profiles by deleting user upon failure when adding to 2fa table.
-		s.repo.DeleteUser(ctx, createdUser.ID)
+		s.repo.DeleteUser(ctx, createdUser.ID) //nolint:errcheck,gosec
 		return nil, err
 	}
 	return toUserResponse(createdUser), nil
@@ -337,8 +337,8 @@ func (s *Service) Validate2FALoginMail(ctx context.Context, token string) (uuid.
 
 type LoginResult struct {
 	User        *UserResponse
-	Requires2FA bool
 	TwoFAMethod string // "email", "totp", "webauthn"
+	Requires2FA bool
 }
 
 func (s *Service) Login(ctx context.Context, req LoginRequest) (*LoginResult, error) {
@@ -364,9 +364,9 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (*LoginResult, er
 
 	if user2fa != nil && user2fa.TOTPEnabled {
 		return &LoginResult{
+			TwoFAMethod: "totp",
 			User:        toUserResponse(user),
 			Requires2FA: true,
-			TwoFAMethod: "totp",
 		}, nil
 	}
 	if user2fa != nil && user2fa.EmailEnabled {
@@ -387,9 +387,9 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (*LoginResult, er
 		}
 
 		return &LoginResult{
+			TwoFAMethod: "email",
 			User:        toUserResponse(user),
 			Requires2FA: true,
-			TwoFAMethod: "email",
 		}, nil
 	}
 

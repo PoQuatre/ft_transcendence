@@ -96,6 +96,7 @@ func (t *User) BeforeUpdate(_ context.Context, query *bun.UpdateQuery) error {
 	return nil
 }
 
+//nolint:govet // Field order follows the database column order.
 type User2FA struct {
 	bun.BaseModel `bun:"table:user_2fa,alias:u2fa"`
 

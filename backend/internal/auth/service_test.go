@@ -26,6 +26,8 @@ type mockRepository struct {
 	usersverifs         map[uuid.UUID]*UserVerify
 	newmailverifs       map[uuid.UUID]*NewMailVerify
 	passwordresettokens map[uuid.UUID]*PasswordResetToken
+	email2FATokens      map[uuid.UUID]*Email2FAToken
+	user2FAs            map[uuid.UUID]*User2FA
 
 	friends        map[uuid.UUID][]uuid.UUID
 	friendRequests map[uuid.UUID][]uuid.UUID
@@ -41,7 +43,108 @@ func newMockRepository() *mockRepository {
 		usersverifs:         make(map[uuid.UUID]*UserVerify),
 		newmailverifs:       make(map[uuid.UUID]*NewMailVerify),
 		passwordresettokens: make(map[uuid.UUID]*PasswordResetToken),
+		email2FATokens:      make(map[uuid.UUID]*Email2FAToken),
+		user2FAs:            make(map[uuid.UUID]*User2FA),
 	}
+}
+
+func (m *mockRepository) CreateEmail2FAToken(ctx context.Context, token *Email2FAToken) (*Email2FAToken, error) {
+	for id, existing := range m.email2FATokens {
+		if existing.UserID == token.UserID {
+			delete(m.email2FATokens, id)
+		}
+	}
+
+	if token.ID == uuid.Nil {
+		id, err := uuid.NewRandom()
+		if err != nil {
+			return nil, fmt.Errorf("failed to generate uuid for mock email 2fa token: %w", err)
+		}
+		token.ID = id
+	}
+
+	m.email2FATokens[token.ID] = token
+	return token, nil
+}
+
+func (m *mockRepository) GetEmail2FATokenByUserID(ctx context.Context, userID uuid.UUID) (*Email2FAToken, error) {
+	for _, token := range m.email2FATokens {
+		if token.UserID == userID {
+			return token, nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
+func (m *mockRepository) GetEmail2FAToken(ctx context.Context, tokenHash string) (*Email2FAToken, error) {
+	for _, token := range m.email2FATokens {
+		if token.TokenHash == tokenHash {
+			return token, nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
+func (m *mockRepository) DeleteEmail2FATokenByUserID(ctx context.Context, userID uuid.UUID) error {
+	for id, token := range m.email2FATokens {
+		if token.UserID == userID {
+			delete(m.email2FATokens, id)
+		}
+	}
+	return nil
+}
+
+func (m *mockRepository) DeleteEmail2FAToken(ctx context.Context, tokenID uuid.UUID) error {
+	delete(m.email2FATokens, tokenID)
+	return nil
+}
+
+func (m *mockRepository) GetUser2FA(ctx context.Context, userID uuid.UUID) (*User2FA, error) {
+	cfg, ok := m.user2FAs[userID]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return cfg, nil
+}
+
+func (m *mockRepository) CreateUser2FA(ctx context.Context, userID uuid.UUID) (*User2FA, error) {
+	if existing, ok := m.user2FAs[userID]; ok {
+		return existing, nil
+	}
+	cfg := &User2FA{UserID: userID}
+	m.user2FAs[userID] = cfg
+	return cfg, nil
+}
+
+func (m *mockRepository) DeleteUser2FA(ctx context.Context, userID uuid.UUID) error {
+	delete(m.user2FAs, userID)
+	return nil
+}
+
+func (m *mockRepository) SetEmail2FA(ctx context.Context, userID uuid.UUID, enabled bool) error {
+	cfg, ok := m.user2FAs[userID]
+	if !ok {
+		return ErrNotFound
+	}
+	cfg.EmailEnabled = enabled
+	return nil
+}
+
+func (m *mockRepository) SetTOTPSecret(ctx context.Context, userID uuid.UUID, secret string) error {
+	if cfg, ok := m.user2FAs[userID]; ok {
+		cfg.TOTPSecret = secret
+	}
+	return nil
+}
+
+func (m *mockRepository) SetTOTPEnabled(ctx context.Context, userID uuid.UUID, enabled bool) error {
+	if cfg, ok := m.user2FAs[userID]; ok {
+		cfg.TOTPEnabled = enabled
+		if !enabled {
+			cfg.TOTPSecret = ""
+		}
+	}
+	return nil
 }
 
 func (m *mockRepository) DeleteNewMailVerification(ctx context.Context, userID uuid.UUID) error {
@@ -463,7 +566,7 @@ func TestLogin_SuccessAndFailure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected login success, got %v", err)
 	}
-	if userResp.Username != "bob" || userResp.Email != "bob@example.com" {
+	if userResp.User.Username != "bob" || userResp.User.Email != "bob@example.com" {
 		t.Errorf("unexpected user response after login: %+v", userResp)
 	}
 }
