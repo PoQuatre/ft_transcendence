@@ -1,6 +1,7 @@
 package webrtc
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"time"
@@ -9,6 +10,7 @@ import (
 	pion "github.com/pion/webrtc/v4"
 
 	"github.com/PoQuatre/ft_transcendence/backend/internal/game/simulation"
+	"github.com/PoQuatre/ft_transcendence/backend/internal/matches"
 )
 
 const gameDuration = 5 * time.Minute
@@ -32,11 +34,83 @@ type player struct {
 
 type lobby struct {
 	deadline time.Time
+	world    *simulation.World
+	stats    map[string]*matches.PlayerInput
 	id       string
 	players  []*player
-	world    *simulation.World
 	states   []simulation.State
 	postGame bool
+	saved    bool
+}
+
+func (s *Server) SetMatchSaver(save func(context.Context, time.Time, []matches.PlayerInput) (uuid.UUID, error)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.saveMatch = save
+}
+
+func (p *player) participantKey() string {
+	if p.accountID != "" {
+		return p.accountID
+	}
+	return p.ID
+}
+
+func (room *lobby) joinGame(p *player) {
+	if room.stats == nil {
+		room.stats = make(map[string]*matches.PlayerInput)
+	}
+	key := p.participantKey()
+	if room.stats[key] == nil {
+		entry := &matches.PlayerInput{}
+		if p.accountID != "" {
+			id, err := uuid.Parse(p.accountID)
+			if err != nil {
+				slog.Error("invalid player account ID", "error", err)
+				return
+			}
+			entry.UserID = &id
+		}
+		room.stats[key] = entry
+	}
+}
+
+func (room *lobby) collect(p *player) {
+	if entry := room.stats[p.participantKey()]; entry != nil && p.entityID != 0 {
+		stats := room.world.PlayerStats(p.entityID)
+		entry.Kills += stats.Kills
+		entry.DestroyedResources += stats.DestroyedResources
+		entry.Deaths += stats.Deaths
+		entry.MaxXP = max(entry.MaxXP, stats.MaxXP)
+	}
+}
+
+// Called with s.mu held. Saving is asynchronous so a slow database cannot stop games.
+func (s *Server) finishMatch(room *lobby, endedAt time.Time) {
+	if room.saved {
+		return
+	}
+	room.saved = true
+	for _, p := range room.players {
+		room.collect(p)
+	}
+	if len(room.stats) == 0 || s.saveMatch == nil {
+		return
+	}
+	players := make([]matches.PlayerInput, 0, len(room.stats))
+	for _, stats := range room.stats {
+		players = append(players, *stats)
+	}
+	save := s.saveMatch
+	s.saveWG.Add(1)
+	go func() {
+		defer s.saveWG.Done()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := save(ctx, endedAt, players); err != nil {
+			slog.Error("save match statistics", "error", err)
+		}
+	}()
 }
 
 type controlMessage struct {
@@ -95,6 +169,7 @@ func (s *Server) control(peer *pion.PeerConnection, channel *pion.DataChannel, m
 			p.generation++
 			if !room.postGame && time.Now().Before(room.deadline) {
 				p.entityID = room.world.AddPlayer()
+				room.joinGame(p)
 			} else {
 				p.entityID = 0
 			}
@@ -116,6 +191,13 @@ func (s *Server) leave(p *player) {
 	if room == nil {
 		return
 	}
+	now := time.Now()
+	if !room.postGame && !now.Before(room.deadline) {
+		s.finishMatch(room, room.deadline)
+	}
+	if !room.saved {
+		room.collect(p)
+	}
 	p.lobby = nil
 	if room.world != nil {
 		room.world.RemovePlayer(p.entityID)
@@ -130,6 +212,7 @@ func (s *Server) leave(p *player) {
 		s.broadcast(room)
 		return
 	}
+	s.finishMatch(room, now)
 	for i, candidate := range s.lobbies {
 		if candidate == room {
 			if room.world != nil {

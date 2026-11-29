@@ -63,12 +63,17 @@ directory for Vault PKI enrollment.
 
 ## Match statistics API
 
-Completed matches can be saved internally with `matches.NewRepository(db).Save`:
-provide a match UUID, end time, and at least one `PlayerInput`. A nil `UserID`
-is an anonymous guest; otherwise it must be an existing registered user. Values
-must be nonnegative, and `MaxXP` cannot exceed `Kills * 5 + DestroyedResources`.
-The save is atomic; duplicate match IDs and duplicate registered users are rejected.
-There is no HTTP write endpoint or game integration.
+The game server saves matches automatically at the end of a game, when the last
+player leaves, or during graceful shutdown. PostgreSQL generates each match's
+UUIDv7. Saving is atomic and attempted once; failures are logged without retry.
+An unexpected crash can lose an ongoing match.
+
+Matches can also be saved internally with `matches.NewRepository(db).Save`:
+provide an end time and at least one `PlayerInput`. A nil `UserID` is an
+anonymous guest; a registered user deleted before saving remains marked as
+deleted. Values must be nonnegative, `MaxXP` cannot exceed
+`Kills * 5 + DestroyedResources`, and duplicate registered users are rejected.
+There is no HTTP write endpoint.
 
 The following endpoints accept a login session cookie or `X-API-Key`, including
 for unverified accounts. A supplied API key takes precedence over a session.

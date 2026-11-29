@@ -220,7 +220,11 @@ func New(options ...Option) (http.Handler, error) {
 		}
 		authService := auth.NewService(auth.NewRepository(cfg.database))
 		auth.RegisterRoutes(e.Group("/api/auth"), authService, sessionManager, validat, onLogout)
-		matches.RegisterRoutes(e.Group("/api"), matches.NewRepository(cfg.database), sessionManager, authService)
+		matchRepo := matches.NewRepository(cfg.database)
+		matches.RegisterRoutes(e.Group("/api"), matchRepo, sessionManager, authService)
+		if cfg.webrtc != nil {
+			cfg.webrtc.SetMatchSaver(matchRepo.Save)
+		}
 		var notifyMessage func(recipient, sender uuid.UUID, message string)
 		if cfg.webrtc != nil {
 			notifyMessage = cfg.webrtc.SendPrivateMessage

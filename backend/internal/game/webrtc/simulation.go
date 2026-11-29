@@ -23,8 +23,20 @@ func (s *Server) simulate() {
 		case <-ticker.C:
 			s.mu.Lock()
 			for _, room := range s.lobbies {
-				if !room.advance(time.Now()) {
+				now := time.Now()
+				if !room.postGame && !now.Before(room.deadline) {
+					s.finishMatch(room, room.deadline)
+				}
+				wasPostGame := room.postGame
+				if !room.advance(now) {
 					continue
+				}
+				if wasPostGame || room.saved {
+					room.saved = false
+					room.stats = nil
+					for _, p := range room.players {
+						room.joinGame(p)
+					}
 				}
 				room.world.Step()
 				if room.world.Tick%3 == 0 {

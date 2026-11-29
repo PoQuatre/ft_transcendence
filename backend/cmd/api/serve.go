@@ -40,10 +40,16 @@ func newServeCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("start WebRTC server: %w", err)
 			}
+			var closeDB func() error
 			defer func() {
 				closeErr := webRTC.Close()
 				if closeErr != nil {
 					slog.Error("close WebRTC server", "error", closeErr)
+				}
+				if closeDB != nil {
+					if closeErr = closeDB(); closeErr != nil {
+						slog.Error("close database", "error", closeErr)
+					}
 				}
 			}()
 
@@ -60,11 +66,7 @@ func newServeCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("connect database: %w", err)
 			}
-			defer func() {
-				if err = db.Close(); err != nil {
-					slog.Error("close database", "error", err)
-				}
-			}()
+			closeDB = db.Close
 
 			srv, err := server.New(server.WithDatabase(db), server.WithWebRTC(webRTC))
 			if err != nil {
