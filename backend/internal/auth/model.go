@@ -49,6 +49,15 @@ type NewMailVerify struct {
 	EndsAt time.Time `bun:",nullzero,notnull"`
 }
 
+var _ bun.BeforeAppendModelHook = (*NewMailVerify)(nil)
+
+func (u *NewMailVerify) BeforeAppendModel(_ context.Context, query bun.Query) error {
+	if _, ok := query.(*bun.InsertQuery); ok && u.EndsAt.IsZero() {
+		u.EndsAt = time.Now().Add(10 * time.Minute)
+	}
+	return nil
+}
+
 //nolint:govet // Field order follows the database column order.
 type UserVerify struct {
 	bun.BaseModel `bun:"table:user_verifications,alias:uv"`
