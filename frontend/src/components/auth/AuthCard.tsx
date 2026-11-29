@@ -12,7 +12,7 @@ import {
 import type { AuthResult } from '~/lib/auth';
 import { cn } from '~/lib/utils';
 
-type Mode = 'login' | 'signup' | 'forgot' | 'reset';
+type Mode = 'login' | 'signup' | 'forgot' | 'reset' | 'twofa';
 
 const TAB_BASE =
   'flex-1 px-space-sm py-space-xs font-label-mono-caps text-label-mono-caps transition-all rounded-sm flex flex-col items-center gap-1 no-underline';
@@ -57,6 +57,14 @@ const COPY: Record<
     footer: 'Mot de passe retrouvé ? ',
     link: { href: '/login', label: 'Log in' },
   },
+  twofa: {
+    tag: '[AUTH_05 // 2FA]',
+    title: 'Access ',
+    highlight: 'Check',
+    intro: 'Validation du lien de connexion reçu par mail.',
+    footer: 'Lien expiré ? ',
+    link: { href: '/login', label: 'Log in' },
+  },
   reset: {
     tag: '[AUTH_04 // RESET]',
     title: 'New ',
@@ -92,7 +100,11 @@ export const AuthCard: Component<AuthCardProps> = (props) => {
             </span>
             <Show
               when={hasTabs()}
-              fallback={<Badge variant="warning">RECOVERY</Badge>}
+              fallback={
+                <Badge variant="warning">
+                  {props.mode === 'twofa' ? '2FA' : 'RECOVERY'}
+                </Badge>
+              }
             >
               <Show
                 when={isLogin()}

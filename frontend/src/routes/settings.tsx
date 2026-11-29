@@ -9,6 +9,7 @@ import { DeleteAccount } from '~/components/settings/DeleteAccount';
 import { EmailVerification } from '~/components/settings/EmailVerification';
 import { PasswordForm } from '~/components/settings/PasswordForm';
 import { ProfileForm } from '~/components/settings/ProfileForm';
+import { TwoFactorForm } from '~/components/settings/TwoFactorForm';
 import {
   Badge,
   Card,
@@ -101,6 +102,8 @@ export default function Settings() {
                       <EmailVerification user={user()} />
                       <Separator class="my-space-lg" />
                       <PasswordForm />
+                      <Separator class="my-space-lg" />
+                      <TwoFactorForm user={user()} />
                       <Separator class="my-space-lg" />
                       <DataExport user={user()} />
                       <Separator class="my-space-lg" />
