@@ -30,7 +30,7 @@ const sections = [
     paragraphs: [
       'You must give a valid email address when you sign up and verify it to use friends and chat. Keep your password secure.',
       'You are responsible for everything done with your account and your API key. If you think someone else has access, change your password and revoke your key from the settings.',
-      'You can play as a guest without an account. Guest results are not linked to any account and appear as [ANONYM].',
+      'You can play as a guest without an account. Guest results are not linked to any account and appear as [GUEST].',
     ],
   },
   {

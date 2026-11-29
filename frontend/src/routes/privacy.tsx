@@ -23,7 +23,7 @@ const sections = [
       'Account: your email address, your username and your password. The password is hashed with bcrypt and never stored in clear.',
       'Activity: your friends list and friend requests, the chat messages you send, your game statistics (kills, destroyed shapes, XP) and your match history.',
       'Public API: if you create an API key, we store only a hash of it, its first characters and when it was last used.',
-      'You can play without an account. Guests are not tracked: their results are not linked to anyone and they appear as [ANONYM] in match results.',
+      'You can play without an account. Guests are not tracked: their results are not linked to anyone and they appear as [GUEST] in match results.',
     ],
   },
   {
@@ -46,7 +46,7 @@ const sections = [
     id: 'sharing',
     title: 'Sharing and visibility',
     paragraphs: [
-      'Your username, game statistics and match history are visible to other pilots, for example on leaderboards, on your profile and in match results. Your chat messages are only visible to the friend you send them to.',
+      'Your username and game statistics are visible to other pilots, for example on the leaderboard and on your profile. In match history, only your friends see your username: other players see you as [ANONYM]. Your chat messages are only visible to the friend you send them to.',
       'Your email address and password are never shown to other users. We do not sell or share your data with third parties, unless the law requires it.',
     ],
   },
