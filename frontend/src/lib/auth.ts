@@ -451,6 +451,12 @@ export async function verifyTotpTwoFactor(code: string): Promise<AuthResult> {
   return result;
 }
 
+const WRONG_PASSWORD: Extract<AuthResult, { ok: false }> = {
+  ok: false,
+  title: 'Wrong password',
+  message: 'Mot de passe incorrect.',
+};
+
 // GET /api/auth/2fa -> 200 { email_enabled, totp_enabled, web_authn }
 // (réservé aux comptes dont l'email est vérifié).
 export type TwoFactorState = { email: boolean; totp: boolean };
@@ -472,14 +478,36 @@ export async function getTwoFactor(): Promise<
 // code ; secret sert à la saisie manuelle dans l'application.
 export type TotpSecret = { secret: string; url: string };
 
-// Activation TOTP, étape 1 : POST /api/auth/2fa/totp/setup -> 200
-// { secret, url }. Le backend enregistre un nouveau secret, encore inactif.
-export async function setupTotp(): Promise<
-  ({ ok: true } & TotpSecret) | Extract<AuthResult, { ok: false }>
-> {
-  const result = await requestAuthenticated('POST', '/api/auth/2fa/totp/setup');
-  if (!result.ok) return result;
-  const body = result.data;
+// Activation TOTP, étape 1 : POST /api/auth/2fa/totp/setup { password } ->
+// 200 { secret, url }. Le backend vérifie le mot de passe (400 "invalid
+// password") puis enregistre un nouveau secret, encore inactif.
+export async function setupTotp(
+  password: string,
+): Promise<({ ok: true } & TotpSecret) | Extract<AuthResult, { ok: false }>> {
+  let res: Response;
+  try {
+    res = await fetch('/api/auth/2fa/totp/setup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ password }),
+    });
+  } catch {
+    return UPLINK_LOST;
+  }
+  if (!res.ok) {
+    const message = await readMessage(res);
+    // Même message que la 2FA email, pas « mot de passe actuel ».
+    if (message === 'invalid password') return WRONG_PASSWORD;
+    await refreshSession();
+    return toError(res.status, message);
+  }
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    body = undefined;
+  }
   if (
     body &&
     typeof body === 'object' &&
@@ -521,12 +549,6 @@ export async function disableTotp(): Promise<AuthResult> {
   const result = await requestAuthenticated('DELETE', '/api/auth/2fa/totp');
   return result.ok ? { ok: true } : result;
 }
-
-const WRONG_PASSWORD: Extract<AuthResult, { ok: false }> = {
-  ok: false,
-  title: 'Wrong password',
-  message: 'Mot de passe incorrect.',
-};
 
 // PATCH /api/auth/2fa/email { password, enabled } -> 200, 400 "email not
 // validated", 400 "invalid email or password" si le mot de passe est faux.
