@@ -652,12 +652,15 @@ func (s *Service) Get2FAInfos(ctx context.Context, userID uuid.UUID) (*TwoFAData
 	return twoFA, nil
 }
 
-func (s *Service) SetupTOTP(ctx context.Context, userID uuid.UUID) (*TOTPSetupResponse, error) {
+func (s *Service) SetupTOTP(ctx context.Context, password string, userID uuid.UUID) (*TOTPSetupResponse, error) {
 	user, err := s.repo.GetUserByID(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
 
+	if err = bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)); err != nil {
+		return nil, echo.NewHTTPError(http.StatusBadRequest, "invalid password")
+	}
 	key, err := totp.Generate(totp.GenerateOpts{
 		Issuer:      "Transcendence",
 		AccountName: user.Email,

@@ -108,6 +108,10 @@ type TOTPSetupResponse struct {
 	URL    string `json:"url"` // otpauth://totp/... a transformer en QR code au front
 }
 
+type TOTPSetupRequest struct {
+	Password string `json:"password" validate:"required" example:"Y0urP4ssword?"`
+}
+
 type TOTPCodeRequest struct {
 	Code string `json:"code" validate:"required,len=6"`
 }

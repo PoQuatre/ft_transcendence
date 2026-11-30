@@ -80,7 +80,9 @@ func apiError(err error) error {
 // @Summary      Setup TOTP 2FA
 // @Description  Generates a new TOTP secret and otpauth URL for the authenticated user. Does not enable TOTP until confirmed.
 // @Tags         Auth
+// @Accept       json
 // @Produce      json
+// @Param        code body auth.TOTPSetupRequest true "Password"
 // @Success      200 {object} auth.TOTPSetupResponse "TOTP secret and QR code URL"
 // @Failure      401 {object} map[string]string "unauthorized"
 // @Failure      500 {object} map[string]string "internal server error"
@@ -91,8 +93,14 @@ func (h *handler) setupTOTP(c *echo.Context) error {
 	if !ok {
 		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
-
-	res, err := h.service.SetupTOTP(ctx, userID)
+	var req TOTPSetupRequest
+	if err := c.Bind(&req); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
+	}
+	if err := h.validator.Validate(&req); err != nil {
+		return apiError(err)
+	}
+	res, err := h.service.SetupTOTP(ctx, req.Password, userID)
 	if err != nil {
 		return apiError(err)
 	}
