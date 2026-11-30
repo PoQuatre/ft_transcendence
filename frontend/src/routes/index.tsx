@@ -495,15 +495,13 @@ export default function Home() {
             </div>
             <div class="pt-4 border-t border-border-subtle/70 flex items-center justify-between font-mono text-xs">
               <span class="text-text-muted">DEFAULT LAYOUT</span>
-              <a
-                href={`${paths.settings()}?tab=combat`}
-                class="inline-flex items-center gap-2 font-bold text-accent-primary hover:text-white transition-colors group no-underline"
-              >
-                <span>REMAP KEYS</span>
-                <span class="transform group-hover:translate-x-1 transition-transform">
-                  →
+              {/* Le jeu ne lit pas encore les touches des settings (issue #58). */}
+              <span class="inline-flex items-center gap-2 font-bold text-text-muted">
+                REMAP KEYS
+                <span class="rounded-sm border border-accent-secondary/60 bg-accent-secondary-subtle px-2 py-0.5 text-[10px] font-bold tracking-widest text-accent-secondary">
+                  COMING SOON
                 </span>
-              </a>
+              </span>
             </div>
           </Card>
 
