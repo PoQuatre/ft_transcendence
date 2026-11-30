@@ -9,14 +9,13 @@ import { FOCUS_PRIMARY } from '~/components/profile/shared';
 import { buttonVariants } from '~/components/ui';
 import { ArenaBackground } from '~/layout/ArenaBackground';
 import { useSessionUser } from '~/lib/auth';
-import { MOCK_STATS } from '~/lib/profile';
 import { cn } from '~/lib/utils';
 import { paths } from '~/router';
 
-// Profil public d'un autre pilote, ouvert depuis la liste d'amis.
-// TEMPORAIRE : le backend n'expose pas encore de profil public (seulement
-// /api/auth/me) : on affiche le pseudo de l'URL avec les stats fictives,
-// sans e-mail ni liste d'amis.
+// Profil public d'un autre pilote, ouvert depuis la liste d'amis ou le
+// leaderboard : le pseudo de l'URL, ses stats de jeu (publiques pour les
+// pilotes connectés) et son historique (réservé à ses amis), sans e-mail ni
+// liste d'amis.
 export default function PilotProfile(props: RouteProps<'/profile/:username'>) {
   const username = () => props.params.username;
   const session = useSessionUser();
@@ -52,7 +51,7 @@ export default function PilotProfile(props: RouteProps<'/profile/:username'>) {
           </IdentityCard>
 
           <div class="grid min-w-0 lg:col-span-12">
-            <PilotStatsPanel stats={MOCK_STATS} />
+            <PilotStatsPanel username={username()} />
           </div>
 
           <MatchHistory username={username()} class="lg:col-span-12" />

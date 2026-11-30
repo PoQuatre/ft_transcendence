@@ -1,16 +1,15 @@
-import { createMemo } from 'solid-js';
+import { createMemo, Show } from 'solid-js';
 
 import { Avatar, Badge, Card, SegmentedProgress } from '~/components/ui';
 import { levelProgress } from '~/lib/level';
 
+// position : rang officiel, undefined tant que le pilote n'a fini aucun match.
 export type PilotTelemetryData = {
   name: string;
-  position: number;
+  position: number | undefined;
   xp: number;
   best: number;
   matches: number;
-  delta: number;
-  gain: number;
 };
 
 const number = (value: number) => value.toLocaleString('en-US');
@@ -52,29 +51,14 @@ export function PilotTelemetry(props: { telemetry: PilotTelemetryData }) {
         <p class="text-5xl font-bold tabular-nums tracking-tight text-accent-primary neon-text-cyan">
           {number(props.telemetry.xp)}
         </p>
-        <p
-          class={[
-            'mt-2 text-label-data font-bold',
-            {
-              'text-success-foreground': props.telemetry.delta >= 0,
-              'text-error-foreground': props.telemetry.delta < 0,
-            },
-          ]}
-        >
-          {props.telemetry.delta >= 0 ? '↑ +' : '↓ '}
-          {number(props.telemetry.delta)} XP
-          <span class="text-text-muted">
-            {' '}
-            · {props.telemetry.gain >= 0 ? '+' : ''}
-            {props.telemetry.gain} RANK
-          </span>
-        </p>
       </div>
       <dl class="my-5 grid w-full grid-cols-3 gap-2 border-y border-border-subtle py-4 font-label-data">
         <div>
           <dt class="text-label-data tracking-wider text-text-muted">RANK</dt>
           <dd class="mt-1 text-sm font-bold tabular-nums text-text-primary">
-            #{props.telemetry.position}
+            <Show when={props.telemetry.position} fallback="UNRANKED">
+              {(position) => `#${number(position())}`}
+            </Show>
           </dd>
         </div>
         <div>

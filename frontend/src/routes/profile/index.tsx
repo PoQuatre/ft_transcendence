@@ -19,7 +19,6 @@ import { Avatar, Badge } from '~/components/ui';
 import { ArenaBackground } from '~/layout/ArenaBackground';
 import { useSessionUser } from '~/lib/auth';
 import { listFriends } from '~/lib/friends';
-import { MOCK_STATS } from '~/lib/profile';
 import { cn } from '~/lib/utils';
 import { paths } from '~/router';
 
@@ -132,7 +131,7 @@ export default function Profile() {
               </IdentityCard>
 
               <div class="grid min-w-0 lg:col-span-7">
-                <PilotStatsPanel stats={MOCK_STATS} />
+                <PilotStatsPanel username={user().username} />
               </div>
 
               {/* Amis */}
