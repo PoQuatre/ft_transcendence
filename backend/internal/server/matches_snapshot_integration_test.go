@@ -49,7 +49,7 @@ func TestMatchReadsUseConsistentSnapshot(t *testing.T) {
 				t.Fatal(err)
 			}
 			repo := matches.NewRepository(db)
-			id, saveErr := repo.Save(ctx, time.Now(), []matches.PlayerInput{{UserID: &user}})
+			id, saveErr := matches.NewService(repo).Save(ctx, time.Now(), []matches.PlayerInput{{UserID: &user}})
 			if saveErr != nil {
 				t.Fatal(saveErr)
 			}

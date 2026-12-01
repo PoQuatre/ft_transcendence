@@ -1,1 +1,0 @@
-ALTER TABLE matches ALTER COLUMN id SET DEFAULT uuidv7();

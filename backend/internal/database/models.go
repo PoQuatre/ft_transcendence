@@ -20,7 +20,7 @@ type session struct {
 //nolint:govet // Field order follows the database column order.
 type match struct {
 	bun.BaseModel `bun:"table:matches"`
-	ID            uuid.UUID `bun:",type:uuid,pk"`
+	ID            uuid.UUID `bun:",type:uuid,pk,default:uuidv7()"`
 	EndedAt       time.Time `bun:",notnull"`
 }
 

@@ -26,7 +26,7 @@ func TestSaveRejectsInvalidInputBeforeDatabase(t *testing.T) {
 		{time.Now(), []PlayerInput{{Kills: 1, MaxXP: 6}}},
 		{time.Now(), []PlayerInput{{Kills: math.MaxInt64}}},
 	}
-	repo := NewRepository(nil)
+	repo := NewService(NewRepository(nil))
 	for _, tc := range tests {
 		if _, err := repo.Save(context.Background(), tc.ended, tc.players); err == nil {
 			t.Errorf("accepted invalid input: %+v", tc)

@@ -62,7 +62,7 @@ func TestLeaderboardAndStatsWithPostgres(t *testing.T) {
 		t.Fatalf("anonymous leaderboard: %d", rec.Code)
 	}
 
-	repo := matches.NewRepository(db)
+	repo := matches.NewService(matches.NewRepository(db))
 	now := time.Now().UTC()
 	for _, players := range [][]matches.PlayerInput{
 		// alice 13 XP beats bob 13 XP on kills; the guest scores 1.

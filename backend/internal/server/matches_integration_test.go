@@ -84,7 +84,7 @@ func TestMatchStatsWithPostgres(t *testing.T) {
 	if err := db.NewRaw("SELECT id FROM users WHERE username = ?", "alice").Scan(t.Context(), &user); err != nil {
 		t.Fatal(err)
 	}
-	repo := matches.NewRepository(db)
+	repo := matches.NewService(matches.NewRepository(db))
 	exports := auth.NewRepository(db)
 	emptyExport, repoErr := exports.GetMatchesFromUserID(t.Context(), user)
 	if repoErr != nil || emptyExport == nil || len(emptyExport) != 0 {
