@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/PoQuatre/ft_transcendence/backend/internal/auth"
 	"github.com/PoQuatre/ft_transcendence/backend/internal/database"
 	"github.com/PoQuatre/ft_transcendence/backend/internal/game/webrtc"
 	"github.com/PoQuatre/ft_transcendence/backend/internal/server"
@@ -68,7 +69,19 @@ func newServeCmd() *cobra.Command {
 			}
 			closeDB = db.Close
 
-			srv, err := server.New(server.WithDatabase(db), server.WithWebRTC(webRTC))
+			options := []server.Option{server.WithDatabase(db), server.WithWebRTC(webRTC)}
+			if os.Getenv("SMTP_FROM_VAULT") == "true" {
+				data, readErr := vaultClient.SMTPConfig(ctx)
+				if readErr != nil {
+					return readErr
+				}
+				mailConfig, configErr := auth.MailConfigFromVault(data)
+				if configErr != nil {
+					return configErr
+				}
+				options = append(options, server.WithMailConfig(mailConfig))
+			}
+			srv, err := server.New(options...)
 			if err != nil {
 				return fmt.Errorf("initialize server: %w", err)
 			}

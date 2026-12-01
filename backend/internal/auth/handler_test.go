@@ -36,6 +36,21 @@ func setupTestServer(t *testing.T, onLogout func(string)) (*echo.Echo, *scs.Sess
 	return e, sessionManager
 }
 
+func TestForgotPasswordWithoutMailReturnsUnavailable(t *testing.T) {
+	e := echo.New()
+	service := NewService(newMockRepository())
+	service.SetMailConfig(nil)
+	h := &handler{service: service}
+	e.POST("/forgot-password", h.forgotPassword)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/forgot-password", strings.NewReader(`{"email":"unknown@example.com"}`))
+	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestHandler_SignUp(t *testing.T) {
 	e, _ := setupTestServer(t, nil)
 

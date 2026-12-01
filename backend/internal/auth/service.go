@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -25,15 +24,24 @@ var ErrInvalidCredentials = errors.New("invalid email or password")
 
 type Service struct {
 	repo           Repository
+	mail           *MailConfig
 	sendExportMail func(context.Context, *User) error
 	keyLimits      rateLimiter
 	ipLimits       rateLimiter
 }
 
 func NewService(repo Repository) *Service {
-	s := &Service{repo: repo, keyLimits: rateLimiter{now: time.Now}, ipLimits: rateLimiter{now: time.Now}}
+	s := &Service{repo: repo, mail: &MailConfig{Host: "mailpit", Port: 1025, Sender: "transcendence@transcendence.com", Security: "none"}, keyLimits: rateLimiter{now: time.Now}, ipLimits: rateLimiter{now: time.Now}}
 	s.sendExportMail = s.SendExportMail
 	return s
+}
+
+func (s *Service) SetMailConfig(cfg *MailConfig) {
+	s.mail = cfg
+}
+
+func mailDisabled() error {
+	return echo.NewHTTPError(http.StatusServiceUnavailable, "Email service is not configured")
 }
 
 func generateSecret() (string, error) {
@@ -119,40 +127,38 @@ func (s *Service) Send2FAEmailLogin(ctx context.Context, user *User, rawToken st
 	url := "https://localhost:8443/2fa/verify?token=" + rawToken
 	mailContent := create2FALoginMail(user.Username, url)
 
-	// remplacer transcendence@transcendence par le vrai mail une fois quon a un mail bien setup
-	if err := SendMail(ctx, user.Email, "transcendence@transcendence.com", "Forgot Password - ft_transcendence", mailContent); err != nil {
+	if err := s.sendMail(ctx, user.Email, "Forgot Password - ft_transcendence", mailContent); err != nil {
 		return err
 	}
 	return nil
 }
 
 func (s *Service) SendExportMail(ctx context.Context, user *User) error {
-	if os.Getenv("HOSTNAME") == "" {
-		return echo.NewHTTPError(http.StatusInternalServerError, "mails are disabled")
+	if s.mail == nil {
+		return nil
 	}
 	mailContent := createExportMail(user.Username)
-	if err := SendMail(ctx, user.Email, "transcendence@transcendence.com", "Data Export - ft_transcendence", mailContent); err != nil {
+	if err := s.sendMail(ctx, user.Email, "Data Export - ft_transcendence", mailContent); err != nil {
 		return err
 	}
 	return nil
 }
 
 func (s *Service) SendDeleteMail(ctx context.Context, user *User) error {
-	if os.Getenv("HOSTNAME") == "" {
-		return echo.NewHTTPError(http.StatusInternalServerError, "mails are disabled")
+	if s.mail == nil {
+		return nil
 	}
 	mailContent := createDeleteMail(user.Username)
-	if err := SendMail(ctx, user.Email, "transcendence@transcendence.com", "Delete Account - ft_transcendence", mailContent); err != nil {
+	if err := s.sendMail(ctx, user.Email, "Delete Account - ft_transcendence", mailContent); err != nil {
 		return err
 	}
 	return nil
 }
 
 func (s *Service) SendForgotPasswordMail(ctx context.Context, user *User) error {
-	if os.Getenv("HOSTNAME") == "" {
-		return echo.NewHTTPError(http.StatusInternalServerError, "mails are disabled")
+	if s.mail == nil {
+		return mailDisabled()
 	}
-
 	rawToken, err := generateSecret()
 	if err != nil {
 		return err
@@ -170,14 +176,16 @@ func (s *Service) SendForgotPasswordMail(ctx context.Context, user *User) error 
 	resetURL := "https://localhost:8443/reset-password?token=" + rawToken
 	mailContent := createForgotPasswordMail(resetURL)
 
-	// remplacer transcendence@transcendence par le vrai mail une fois quon a un mail bien setup
-	if err := SendMail(ctx, user.Email, "transcendence@transcendence.com", "Forgot Password - ft_transcendence", mailContent); err != nil {
+	if err := s.sendMail(ctx, user.Email, "Forgot Password - ft_transcendence", mailContent); err != nil {
 		return err
 	}
 	return nil
 }
 
 func (s *Service) ResetPasswordWithToken(ctx context.Context, rawToken, newPassword string) error {
+	if s.mail == nil {
+		return mailDisabled()
+	}
 	resetToken, err := s.repo.GetPasswordResetToken(ctx, hashSecret(rawToken))
 	if err != nil {
 		return errors.New("invalid or expired token")
@@ -225,6 +233,9 @@ func (s *Service) ChangeUserPassword(ctx context.Context, userID uuid.UUID, oldP
 }
 
 func (s *Service) CheckVerificationEmail(ctx context.Context, userID uuid.UUID, code string) error {
+	if s.mail == nil {
+		return mailDisabled()
+	}
 	user, err := s.repo.GetUserVerificationByID(ctx, userID)
 	if err != nil {
 		return echo.NewHTTPError(http.StatusBadRequest, "user does not exist")
@@ -254,7 +265,7 @@ func generateCodeForMailVerif() (string, error) {
 }
 
 func (s *Service) SendVerificationEmail(ctx context.Context, userID uuid.UUID, email string) error {
-	if os.Getenv("HOSTNAME") == "" {
+	if s.mail == nil {
 		return s.repo.MarkEmailAsVerified(ctx, userID)
 	}
 
@@ -271,8 +282,7 @@ func (s *Service) SendVerificationEmail(ctx context.Context, userID uuid.UUID, e
 	if _, err = s.repo.CreateUserVerification(ctx, userVerif); err != nil {
 		return err
 	}
-	// remplacer transcendence@transcendence par le vrai mail une fois quon a un mail bien setup
-	if err := SendMail(ctx, email, "transcendence@transcendence.com", "Your verification code - ft_transcendence", mailContent); err != nil {
+	if err := s.sendMail(ctx, email, "Your verification code - ft_transcendence", mailContent); err != nil {
 		return err
 	}
 
@@ -306,6 +316,13 @@ func (s *Service) SignUp(ctx context.Context, req SignupRequest) (*UserResponse,
 		s.repo.DeleteUser(ctx, createdUser.ID) //nolint:errcheck,gosec
 		return nil, err
 	}
+	if s.mail == nil {
+		if err := s.repo.MarkEmailAsVerified(ctx, createdUser.ID); err != nil {
+			s.repo.DeleteUser(ctx, createdUser.ID) //nolint:errcheck,gosec
+			return nil, err
+		}
+		createdUser.Verified = true
+	}
 	return toUserResponse(createdUser), nil
 }
 
@@ -321,6 +338,9 @@ func dummyCompare(password string) {
 }
 
 func (s *Service) Validate2FALoginMail(ctx context.Context, token string) (uuid.UUID, error) {
+	if s.mail == nil {
+		return uuid.Nil, mailDisabled()
+	}
 	tok, err := s.repo.GetEmail2FAToken(ctx, hashSecret(token))
 	if err != nil {
 		return uuid.Nil, errors.New("invalid or expired token")
@@ -370,6 +390,9 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (*LoginResult, er
 		}, nil
 	}
 	if user2fa != nil && user2fa.EmailEnabled {
+		if s.mail == nil {
+			return nil, mailDisabled()
+		}
 		rawToken, err := generateSecret()
 		if err != nil {
 			return nil, err
@@ -473,7 +496,7 @@ func (s *Service) DeleteAccount(ctx context.Context, userID uuid.UUID, password 
 }
 
 func (s *Service) RequestMailChange(ctx context.Context, userID uuid.UUID, email string) error {
-	if os.Getenv("HOSTNAME") == "" {
+	if s.mail == nil {
 		if err := s.repo.UpdateEmail(ctx, userID, email); err != nil {
 			return echo.NewHTTPError(http.StatusInternalServerError, err.Error())
 		}
@@ -494,8 +517,7 @@ func (s *Service) RequestMailChange(ctx context.Context, userID uuid.UUID, email
 	if _, err = s.repo.CreateNewMailVerification(ctx, userVerif); err != nil {
 		return err
 	}
-	// remplacer transcendence@transcendence par le vrai mail une fois quon a un mail bien setup
-	if err := SendMail(ctx, email, "transcendence@transcendence.com", "Your verification code - ft_transcendence", mailContent); err != nil {
+	if err := s.sendMail(ctx, email, "Your verification code - ft_transcendence", mailContent); err != nil {
 		return err
 	}
 
@@ -503,6 +525,9 @@ func (s *Service) RequestMailChange(ctx context.Context, userID uuid.UUID, email
 }
 
 func (s *Service) CheckNewMailVerification(ctx context.Context, userID uuid.UUID, code string) error {
+	if s.mail == nil {
+		return mailDisabled()
+	}
 	verif, err := s.repo.GetNewMailVerificationByID(ctx, userID)
 	if err != nil {
 		return echo.NewHTTPError(http.StatusBadRequest, "user does not exist")
@@ -621,6 +646,9 @@ func (s *Service) GetDataFromUser(ctx context.Context, userID uuid.UUID) (*DataE
 
 func (s *Service) SetEmail2FA(ctx context.Context, userID uuid.UUID, enabled bool, password string) error {
 	if enabled {
+		if s.mail == nil {
+			return mailDisabled()
+		}
 		user, err := s.repo.GetUserByID(ctx, userID)
 		if err != nil {
 			return err

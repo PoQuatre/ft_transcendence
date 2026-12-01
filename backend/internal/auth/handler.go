@@ -379,6 +379,9 @@ func (h *handler) forgotPassword(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
 	}
+	if h.service.mail == nil {
+		return mailDisabled()
+	}
 	user, err := h.service.GetUserByEmail(ctx, req.Email)
 	if err != nil {
 		return apiError(err)
