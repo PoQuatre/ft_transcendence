@@ -89,6 +89,20 @@ jobs:
     name: Test
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      TEST_POSTGRES_DSN: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
+    services:
+      postgres:
+        image: docker.io/library/postgres:18.6-alpine3.24
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 1s
+          --health-timeout 5s
+          --health-retries 30
+        ports:
+          - 5432:5432
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

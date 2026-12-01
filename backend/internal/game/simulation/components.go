@@ -20,15 +20,17 @@ type playerInput struct {
 	fireAim      uint16
 	hasInput     bool
 	dashPending  bool
+	dashWaiting  bool
 	firePending  bool
 }
 
 type movement struct {
-	spawn        box2d.Vec2
-	lastDash     uint32
-	dashUntil    uint32
-	dashX, dashY float32
-	dashed       bool
+	spawnVelocity box2d.Vec2
+	respawnTick   uint32
+	lastDash      uint32
+	dashUntil     uint32
+	dashX, dashY  float32
+	dashed        bool
 }
 
 type weapon struct {

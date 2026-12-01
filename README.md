@@ -61,6 +61,34 @@ the certificate is generated with OpenSSL and the browser will show a
 certificate warning. The generated root key remains in the ignored `certs/`
 directory for Vault PKI enrollment.
 
+## Match statistics API
+
+The game server saves matches automatically at the end of a game, when the last
+player leaves, or during graceful shutdown. PostgreSQL generates each match's
+UUIDv7. Saving is atomic and attempted once; failures are logged without retry.
+An unexpected crash can lose an ongoing match.
+
+Matches can also be saved internally with `matches.NewRepository(db).Save`:
+provide an end time and at least one `PlayerInput`. A nil `UserID` is an
+anonymous guest; a registered user deleted before saving remains marked as
+deleted. Values must be nonnegative, `MaxXP` cannot exceed
+`Kills * 5 + DestroyedResources`, and duplicate registered users are rejected.
+There is no HTTP write endpoint.
+
+The following endpoints accept a login session cookie or `X-API-Key`, including
+for unverified accounts. A supplied API key takes precedence over a session.
+
+- `GET /api/matches/{id}` returns `match_id`, `ended_at`, and `players`.
+- `GET /api/users/{id}/matches?limit=20&offset=0` returns `matches`, `limit`,
+  and `offset`, with newest matches first. Limit is 1–100; offset is nonnegative.
+
+Each player includes `user_id`, `user_status` (`registered`, `guest`, or
+`deleted`), `username`, `kills`, `destroyed_resources`, `deaths`, `total_xp`,
+and `max_xp`. User IDs and usernames are null for guests and deleted accounts;
+registered usernames reflect their current value. Unknown matches and users
+return 404, while an existing user with no matches has an empty history.
+The account-data export includes all of the account's own match statistics.
+
 ## Module Status
 
 | Status      | Module                                        | Type  | Points | Where to verify                                                                                                                                                                                                                                                                    |

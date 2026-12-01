@@ -10,6 +10,9 @@ func (w *World) updateMovement() {
 	players := w.movementFilter.Query()
 	for players.Next() {
 		body, input, dash := players.Get()
+		if body.body.IsEnabled() == 0 {
+			continue
+		}
 		x, y := float64(input.input.X)/127, float64(input.input.Y)/127
 		if n := math.Hypot(x, y); n > 1 {
 			x, y = x/n, y/n
@@ -46,6 +49,9 @@ func (w *World) updateWeapons() {
 	players := w.weaponFilter.Query()
 	for players.Next() {
 		id, body, input, gun := players.Get()
+		if body.body.IsEnabled() == 0 {
+			continue
+		}
 		active := input.hasInput && w.Tick-input.inputTick <= TickRate/2
 		if active && (input.input.Buttons&Fire != 0 || input.firePending) && w.projectileCount+len(spawns) < MaxProjectiles && (!gun.fired || w.Tick-gun.lastFire >= TickRate/3) {
 			aim := input.input.Aim

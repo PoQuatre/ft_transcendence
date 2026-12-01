@@ -6,7 +6,7 @@
 /*   By: mle-flem <mle-flem@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/20 00:00:00 by mle-flem          #+#    #+#             */
-/*   Updated: 2026/11/24 17:18:26 by mle-flem         ###   ########.fr       */
+/*   Updated: 2026/12/01 04:02:20 by uanglade         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -16,6 +16,9 @@
 #endif
 #include <raylib.h>
 #include <spdlog/spdlog.h>
+
+#include <algorithm>
+#include <glm/geometric.hpp>
 
 #include "game/platform.hpp"
 
@@ -104,6 +107,7 @@ bool Platform::initialize()
 #endif
 
     last_time_ = GetTime();
+    state_.is_touchpad = false;
     return true;
 }
 
@@ -116,6 +120,7 @@ int Platform::width() { return GetRenderWidth(); }
 
 int Platform::height() { return GetRenderHeight(); }
 
+// NOLINTNEXTLINE
 void Platform::update_inputs()
 {
     std::array<KeyboardKey, Keys::KEY_COUNT> checked_keys({
@@ -162,6 +167,104 @@ void Platform::update_inputs()
 
     state_.mouse_pos.x = GetMouseX();
     state_.mouse_pos.y = GetMouseY();
+
+    int touch_count = GetTouchPointCount();
+    touch_count = std::min(touch_count, 2);
+    if (touch_count != 0 && !touch_enabled) {
+        touch_enabled = true;
+        state_.is_touchpad = true;
+    }
+    if (touch_count == 0) {
+        touch_enabled = false;
+        state_.is_touchpad = false;
+        touch_.last_touch_count = 0;
+        touch_.aim_idx = -1;
+        touch_.pos_idx = -1;
+        touch_.pos_origin = glm::vec2(0);
+        touch_.pos_current = glm::vec2(0);
+        touch_.aim_origin = glm::vec2(0);
+        touch_.aim_current = glm::vec2(0);
+        state_.touch_fire = false;
+        return;
+    }
+    std::array<glm::vec2, 2> touch_points;
+    for (int i = 0; i < touch_count; ++i) {
+        touch_points[i]
+            = glm::vec2(GetTouchPosition(i).x, GetTouchPosition(i).y);
+    }
+    if (touch_count != touch_.last_touch_count) {
+        if (touch_count == 1 && touch_.last_touch_count == 2) {
+            float dist_pos = glm::distance(touch_.pos_current, touch_points[0]);
+            float dist_aim = glm::distance(touch_.aim_current, touch_points[0]);
+            if (dist_pos < dist_aim) {
+                touch_.pos_idx = 0;
+                touch_.aim_idx = -1;
+                state_.touch_fire = false;
+                touch_.aim_origin = glm::vec2(0);
+                touch_.aim_current = glm::vec2(0);
+            } else {
+                touch_.pos_idx = -1;
+                touch_.aim_idx = 0;
+                touch_.pos_origin = glm::vec2(0);
+                touch_.pos_current = glm::vec2(0);
+            }
+        } else if (touch_count == 2 && touch_.last_touch_count == 1) {
+            glm::vec2 dir = touch_points[1]
+                - glm::vec2(GetScreenWidth() / 2, GetScreenHeight() / 2);
+            if (touch_.pos_idx == 0 && dir.x > 0) {
+                touch_.aim_idx = 1;
+                state_.touch_fire = true;
+                touch_.aim_origin = touch_points[1];
+            } else if (touch_.aim_idx == 0 && dir.x <= 0) {
+                touch_.pos_idx = 1;
+                touch_.pos_origin = touch_points[1];
+            }
+        } else if (touch_count == 1 && touch_.last_touch_count == 0) {
+            glm::vec2 dir = touch_points[0]
+                - glm::vec2(GetScreenWidth() / 2, GetRenderHeight() / 2);
+            if (dir.x > 0) {
+                touch_.aim_idx = 0;
+                state_.touch_fire = true;
+                touch_.aim_origin = touch_points[0];
+            } else {
+                touch_.pos_idx = 0;
+                touch_.pos_origin = touch_points[0];
+            }
+        } else if (touch_count == 2 && touch_.last_touch_count == 0) {
+            glm::vec2 dir_0 = touch_points[0]
+                - glm::vec2(GetScreenWidth() / 2, GetRenderHeight() / 2);
+            glm::vec2 dir_1 = touch_points[1]
+                - glm::vec2(GetScreenWidth() / 2, GetRenderHeight() / 2);
+
+            if (dir_0.x > 0) {
+                touch_.aim_idx = 0;
+                state_.touch_fire = true;
+                touch_.aim_origin = touch_points[0];
+            } else {
+                touch_.pos_idx = 0;
+                touch_.pos_origin = touch_points[0];
+            }
+            if (dir_1.x > 0) {
+                touch_.aim_idx = 1;
+                state_.touch_fire = true;
+                touch_.aim_origin = touch_points[1];
+            } else {
+                touch_.pos_idx = 1;
+                touch_.pos_origin = touch_points[1];
+            }
+        }
+        touch_.last_touch_count = touch_count;
+    }
+    if (touch_.pos_idx != -1) {
+        touch_.pos_current = touch_points[touch_.pos_idx];
+    }
+    if (touch_.aim_idx != -1) {
+        touch_.aim_current = touch_points[touch_.aim_idx];
+    }
+    glm::vec2 pos_dir = glm::normalize(touch_.pos_current - touch_.pos_origin);
+    glm::vec2 aim_dir = glm::normalize(touch_.aim_current - touch_.aim_origin);
+    state_.touch_angle_pos = pos_dir;
+    state_.touch_angle_aim = aim_dir;
 }
 
 } // namespace game::platform

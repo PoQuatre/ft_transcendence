@@ -23,7 +23,52 @@ func (s *Server) simulate() {
 		case <-ticker.C:
 			s.mu.Lock()
 			for _, room := range s.lobbies {
+				now := time.Now()
+				if !room.postGame && !now.Before(room.deadline) {
+					s.finishMatch(room, room.deadline)
+				}
+				wasPostGame := room.postGame
+				if !room.advance(now) {
+					if !wasPostGame && room.postGame {
+						for _, p := range room.players {
+							sendResults(p.channel, room)
+						}
+					}
+					continue
+				}
+				if wasPostGame || room.saved {
+					room.saved = false
+					room.stats = nil
+					for _, p := range room.players {
+						p.deaths = 0
+						p.dead = false
+						room.joinGame(p)
+						sendControl(p.channel, map[string]any{"type": "RoundStarted"})
+					}
+					s.broadcast(room)
+				}
 				room.world.Step()
+				for _, p := range room.players {
+					stats := room.world.PlayerStats(p.entityID)
+					if stats.Deaths > p.deaths {
+						p.deaths, p.dead = stats.Deaths, true
+						killer := ""
+						for _, other := range room.players {
+							if other.entityID == stats.KillerID {
+								killer = other.ID
+								break
+							}
+						}
+						sendControl(p.channel, map[string]any{"type": "PlayerDied", "killerId": killer, "respawnMs": 5000})
+					}
+					if p.dead && room.world.PlayerAlive(p.entityID) {
+						p.dead = false
+						sendControl(p.channel, map[string]any{"type": "PlayerRespawned"})
+					}
+				}
+				if room.world.Tick%simulation.TickRate == 0 {
+					s.broadcast(room)
+				}
 				if room.world.Tick%3 == 0 {
 					room.states = room.world.AppendStates(room.states[:0])
 					for _, p := range room.players {
@@ -70,11 +115,42 @@ func (s *Server) input(peer *pion.PeerConnection, message pion.DataChannelMessag
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p := s.players[peer]
-	if p != nil && p.lobby != nil && p.generation == frame.SessionGeneration {
+	if p != nil && p.lobby != nil && !p.lobby.postGame && time.Now().Before(p.lobby.deadline) && p.generation == frame.SessionGeneration {
 		for _, in := range inputs[:count] {
 			p.lobby.world.SetInput(p.entityID, in)
 		}
 	}
+}
+
+// Called with s.mu held.
+func (room *lobby) advance(now time.Time) bool {
+	if now.Before(room.deadline) {
+		return !room.postGame
+	}
+	if !room.postGame {
+		room.postGame = true
+		room.deadline = room.deadline.Add(10 * time.Second)
+		if now.Before(room.deadline) {
+			return false
+		}
+	}
+	if room.world != nil {
+		room.world.Close()
+		room.world = nil
+	}
+	room.world = simulation.New()
+	if room.world == nil {
+		slog.Error("could not create world for next game")
+		room.deadline = now.Add(time.Second)
+		return false
+	}
+	for _, p := range room.players {
+		p.entityID = room.world.AddPlayer()
+		p.generation++
+	}
+	room.postGame = false
+	room.deadline = now.Add(gameDuration)
+	return true
 }
 
 func snapshot(tick uint32, p *player, states []simulation.State) []byte {

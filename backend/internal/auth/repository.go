@@ -59,6 +59,7 @@ type Repository interface {
 	GetFriendRequestsFromUserID(ctx context.Context, userID uuid.UUID) ([]string, error)
 	GetFriendRequestsToUserID(ctx context.Context, userID uuid.UUID) ([]string, error)
 	GetMessagesFromUserID(ctx context.Context, userID uuid.UUID) ([]MessageExport, error)
+	GetMatchesFromUserID(ctx context.Context, userID uuid.UUID) ([]MatchExport, error)
 }
 
 type bunRepository struct {
@@ -474,4 +475,16 @@ func (r *bunRepository) GetMessagesFromUserID(ctx context.Context, userID uuid.U
 		msg = []MessageExport{}
 	}
 	return msg, nil
+}
+
+func (r *bunRepository) GetMatchesFromUserID(ctx context.Context, userID uuid.UUID) ([]MatchExport, error) {
+	matches := make([]MatchExport, 0)
+	err := r.db.NewSelect().
+		TableExpr("match_players AS p").
+		ColumnExpr("m.id AS match_id, m.ended_at, p.kills, p.destroyed_resources, p.deaths, p.total_xp, p.max_xp").
+		Join("JOIN matches AS m ON m.id = p.match_id").
+		Where("p.user_id = ?", userID).
+		OrderExpr("m.ended_at DESC, m.id DESC").
+		Scan(ctx, &matches)
+	return matches, err
 }

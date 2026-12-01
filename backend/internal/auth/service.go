@@ -23,13 +23,16 @@ import (
 var ErrInvalidCredentials = errors.New("invalid email or password")
 
 type Service struct {
-	repo      Repository
-	keyLimits rateLimiter
-	ipLimits  rateLimiter
+	repo           Repository
+	sendExportMail func(context.Context, *User) error
+	keyLimits      rateLimiter
+	ipLimits       rateLimiter
 }
 
 func NewService(repo Repository) *Service {
-	return &Service{repo: repo, keyLimits: rateLimiter{now: time.Now}, ipLimits: rateLimiter{now: time.Now}}
+	s := &Service{repo: repo, keyLimits: rateLimiter{now: time.Now}, ipLimits: rateLimiter{now: time.Now}}
+	s.sendExportMail = s.SendExportMail
+	return s
 }
 
 func generateSecret() (string, error) {
@@ -494,7 +497,11 @@ func (s *Service) GetDataFromUser(ctx context.Context, userID uuid.UUID) (*DataE
 	if err != nil {
 		return nil, err
 	}
-	err = s.SendExportMail(ctx, user)
+	matches, err := s.repo.GetMatchesFromUserID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	err = s.sendExportMail(ctx, user)
 	if err != nil {
 		return nil, err
 	}
@@ -507,5 +514,6 @@ func (s *Service) GetDataFromUser(ctx context.Context, userID uuid.UUID) (*DataE
 	userData.FriendRequestsSent = friendRequestsSent
 	userData.FriendRequestsReceived = friendRequestsReceived
 	userData.Messages = friendMessages
+	userData.Matches = matches
 	return userData, nil
 }

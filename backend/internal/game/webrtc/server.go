@@ -12,6 +12,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/pion/ice/v4"
 	pion "github.com/pion/webrtc/v4"
+
+	"github.com/PoQuatre/ft_transcendence/backend/internal/matches"
 )
 
 var (
@@ -49,10 +51,12 @@ type Server struct {
 	accounts  map[string]*pion.PeerConnection
 	closeErr  error
 	done      chan struct{}
+	saveMatch func(context.Context, time.Time, []matches.PlayerInput) (uuid.UUID, error)
 	lobbies   []*lobby
 	closeOnce sync.Once
-	mu        sync.Mutex
 	closed    bool
+	saveWG    sync.WaitGroup
+	mu        sync.Mutex
 }
 
 func New(port int, external []string) (*Server, error) {
@@ -118,6 +122,7 @@ func (s *Server) Close() error {
 				errs = append(errs, fmt.Errorf("close WebRTC peer: %w", err))
 			}
 		}
+		s.saveWG.Wait()
 		if err := s.mux.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("close WebRTC UDP listener: %w", err))
 		}
@@ -143,6 +148,8 @@ func (s *Server) answer(ctx context.Context, offer pion.SessionDescription, iden
 		return nil, fmt.Errorf("create peer connection: %w", err)
 	}
 	closePeer := true
+	// Match saves outlive the signaling request that triggered a disconnect.
+	//nolint:contextcheck
 	defer func() {
 		if closePeer {
 			s.removePeer(peer)
@@ -157,10 +164,12 @@ func (s *Server) answer(ctx context.Context, offer pion.SessionDescription, iden
 	if err != nil {
 		return nil, err
 	}
+	//nolint:contextcheck // Disconnect saves use an independent timeout.
 	if err := s.managePlayer(peer, channels, p); err != nil {
 		return nil, err
 	}
 	channels.startConnectionTimeout()
+	//nolint:contextcheck // Disconnect saves use an independent timeout.
 	peer.OnDataChannel(func(channel *pion.DataChannel) {
 		if !channels.add(channel) {
 			return

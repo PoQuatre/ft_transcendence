@@ -30,6 +30,8 @@ type mockRepository struct {
 	friends        map[uuid.UUID][]uuid.UUID
 	friendRequests map[uuid.UUID][]uuid.UUID
 	messages       []MockMessage
+	matches        []MatchExport
+	matchesErr     error
 }
 
 func newMockRepository() *mockRepository {
@@ -57,6 +59,27 @@ func (m *mockRepository) GetNewMailVerificationByID(ctx context.Context, id uuid
 func (m *mockRepository) CreateNewMailVerification(ctx context.Context, user *NewMailVerify) (*NewMailVerify, error) {
 	m.newmailverifs[user.UserID] = user
 	return user, nil
+}
+
+func (m *mockRepository) GetMatchesFromUserID(context.Context, uuid.UUID) ([]MatchExport, error) {
+	return m.matches, m.matchesErr
+}
+
+func TestExportIncludesMatches(t *testing.T) {
+	repo := newMockRepository()
+	id := uuid.New()
+	repo.users["user"] = &User{ID: id, Username: "user"}
+	repo.matches = []MatchExport{{MatchID: uuid.New(), Kills: 2, TotalXP: 10}}
+	service := NewService(repo)
+	service.sendExportMail = func(context.Context, *User) error { return nil }
+	data, err := service.GetDataFromUser(context.Background(), id)
+	if err != nil || len(data.Matches) != 1 || data.Matches[0] != repo.matches[0] {
+		t.Fatalf("export = %+v, %v", data, err)
+	}
+	repo.matchesErr = errors.New("match query failed")
+	if _, err := service.GetDataFromUser(context.Background(), id); !errors.Is(err, repo.matchesErr) {
+		t.Fatalf("match query error = %v", err)
+	}
 }
 
 func (m *mockRepository) GetUserByUsername(ctx context.Context, username string) (*User, error) {

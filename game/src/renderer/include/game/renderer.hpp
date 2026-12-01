@@ -28,6 +28,7 @@ public:
     void update_render_textures();
 
 private:
+    bool initialized_ = false;
     static void draw_progress_bar(glm::vec2 pos, glm::vec2 size,
         Colors::type background, Colors::type foreground, float value,
         float max_value);
@@ -42,7 +43,8 @@ private:
     void draw_ui(simulation::Simulation &sim);
     void draw_player_status(simulation::Simulation &sim);
 
-    Camera2D camera_;
+    Camera2D camera_ { };
+    bool camera_tracking_ = false;
 
     static constexpr uint8_t tank_teams_count = 4;
 

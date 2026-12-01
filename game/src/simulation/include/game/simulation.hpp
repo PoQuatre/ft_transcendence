@@ -47,7 +47,7 @@ private:
     void update_physics(float delta_seconds);
 
     entt::registry registry_;
-    entt::entity player_tank_;
+    entt::entity player_tank_ = entt::null;
 };
 
 } // namespace game::simulation

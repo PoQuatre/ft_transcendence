@@ -6,7 +6,7 @@
 /*   By: mle-flem <mle-flem@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/10 21:50:46 by mle-flem          #+#    #+#             */
-/*   Updated: 2026/11/18 05:58:14 by uanglade         ###   ########.fr       */
+/*   Updated: 2026/12/01 04:08:58 by uanglade         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -18,23 +18,19 @@
 #include <numbers>
 #include <unordered_set>
 
-#ifdef __EMSCRIPTEN__
+#include "game/colors.hpp"
 #include "game/protocol/schemas/packet_ids_generated.h"
 #include "game/protocol/schemas/state_generated.h"
-#endif
-
-#include "game/colors.hpp"
 #include "game/renderer.hpp"
 #include "glm/geometric.hpp"
 
 namespace game::core {
 
-#ifdef __EMSCRIPTEN__
-
 void App::sync_world(
     const protocol::WorldDelta *delta, entt::registry *registry)
 {
     std::unordered_set<std::uint32_t> present;
+    simulation_.set_player(entt::null);
 
     for (const auto *state : *delta->upserts()) {
         present.insert(state->id());
@@ -125,7 +121,8 @@ void App::sync_world(
                 });
         }
 
-        if (state->id() == delta->local_entity_id())
+        if (state->id() == delta->local_entity_id()
+            && state->kind() == protocol::EntityKind::Tank)
             simulation_.set_player(entity);
     }
 
@@ -159,13 +156,6 @@ void App::receive_frame(const protocol::Frame &frame)
         && static_cast<std::int32_t>(delta->snapshot_id() - snapshot_id_) <= 0)
         return;
 
-    bool has_local = false;
-    for (const auto *state : *delta->upserts())
-        has_local |= state->id() == delta->local_entity_id()
-            && state->kind() == protocol::EntityKind::Tank;
-    if (!has_local)
-        return;
-
     auto *registry = simulation_.get_registry();
     if (!synced_ || frame.session_generation != generation_) {
         registry->clear();
@@ -178,27 +168,43 @@ void App::receive_frame(const protocol::Frame &frame)
     sync_world(delta, registry);
 }
 
+#ifdef __EMSCRIPTEN__
 void App::send_input()
 {
     if (!synced_)
         return;
 
     const auto &state = platform_.get_input();
-    const int x = static_cast<int>(state.keys[platform::Keys::KEY_D])
+    float x = static_cast<int>(state.keys[platform::Keys::KEY_D])
         - static_cast<int>(state.keys[platform::Keys::KEY_A]);
-    const int y = static_cast<int>(state.keys[platform::Keys::KEY_S])
+    float y = static_cast<int>(state.keys[platform::Keys::KEY_S])
         - static_cast<int>(state.keys[platform::Keys::KEY_W]);
 
     const float dx = state.mouse_pos.x - (platform::Platform::width() / 2.F);
     const float dy = state.mouse_pos.y - (platform::Platform::height() / 2.F);
     float angle = std::atan2(dy, dx);
+
+    if (state.is_touchpad) {
+        x = state.touch_angle_pos.x;
+        y = state.touch_angle_pos.y;
+        angle = std::atan2(state.touch_angle_aim.y, state.touch_angle_aim.x);
+    }
+
     if (angle < 0)
         angle += 2.F * std::numbers::pi_v<float>;
-    const auto aim = static_cast<std::uint16_t>(
+
+    auto aim = static_cast<std::uint16_t>(
         angle * (65536.F / (2.F * std::numbers::pi_v<float>)));
 
-    const auto buttons = (state.keys[platform::Keys::MOUSE_BUTTON_LEFT] ? 1 : 0)
+    auto buttons = (state.keys[platform::Keys::MOUSE_BUTTON_LEFT] ? 1 : 0)
         | (state.keys[platform::Keys::KEY_LEFT_SHIFT] ? 2 : 0);
+    if (state.is_touchpad && !state.touch_fire) {
+        buttons = 0;
+    }
+    if (state.is_touchpad && state.touch_fire) {
+        buttons = 1;
+    }
+
     const std::vector<protocol::InputFrame> frames {
         protocol::InputFrame(static_cast<std::int8_t>(x * 127),
             static_cast<std::int8_t>(y * 127), aim,
@@ -243,6 +249,8 @@ bool App::should_quit()
 void App::update_player()
 {
     auto *player_transform = this->simulation_.get_player_transform();
+    if (!player_transform)
+        return;
     auto &player_acc = player_transform->acc;
     glm::vec2 dir(0);
     float speed = 5000.F;
@@ -322,7 +330,7 @@ void App::iterate()
         input_elapsed_ = 0;
         send_input();
     }
-    // simulation_.update(delta_seconds);
+    simulation_.update(delta_seconds);
 #else
     update_player();
     simulation_.update(delta_seconds);

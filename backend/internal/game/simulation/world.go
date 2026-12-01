@@ -54,10 +54,17 @@ type State struct {
 	Square    bool
 }
 
+type Stats struct {
+	Kills, DestroyedResources, Deaths, XP, MaxXP int64
+	KillerID                                     uint32
+}
+
 type World struct {
 	ecs              *ecs.World
 	players          *ecs.Map6[networkID, rigidBody, health, playerInput, movement, weapon]
 	byNetworkID      map[uint32]ecs.Entity
+	stats            map[uint32]*Stats
+	networkIDs       *ecs.Map1[networkID]
 	resources        *ecs.Map4[networkID, rigidBody, health, resource]
 	projectiles      *ecs.Map3[networkID, projectileMotion, projectile]
 	bodies           *ecs.Map1[rigidBody]
@@ -74,7 +81,6 @@ type World struct {
 	rng              *rand.Rand
 	spawns           []projectileSpawn
 	removals         []uint32
-	playerCount      int
 	projectileCount  int
 	physics          box2d.World
 	nextID           uint32
@@ -103,6 +109,8 @@ func newWorld(rng *rand.Rand) *World {
 		ecs:              e,
 		players:          ecs.NewMap6[networkID, rigidBody, health, playerInput, movement, weapon](e),
 		byNetworkID:      make(map[uint32]ecs.Entity),
+		stats:            make(map[uint32]*Stats),
+		networkIDs:       ecs.NewMap1[networkID](e),
 		resources:        ecs.NewMap4[networkID, rigidBody, health, resource](e),
 		projectiles:      ecs.NewMap3[networkID, projectileMotion, projectile](e),
 		bodies:           ecs.NewMap1[rigidBody](e),
@@ -182,15 +190,30 @@ func (w *World) AddPlayer() uint32 {
 	w.nextID++
 	def := box2d.DefaultBodyDef()
 	def.Type1 = box2d.DynamicBody
-	def.Position = box2d.Vec2{X: float32(w.playerCount%8)*3 - 10}
 	body := w.physics.CreateBody(def)
 	shape := box2d.Circle{Radius: 1}
 	shapeDef := box2d.DefaultShapeDef()
 	shapeID := body.CreateCircleShape(shapeDef, shape)
-	entity := w.players.NewEntity(&networkID{w.nextID}, &rigidBody{body, shapeID}, &health{100}, &playerInput{}, &movement{spawn: def.Position}, &weapon{})
+	body.Disable()
+	w.spawnPlayer(body, box2d.Vec2{})
+	entity := w.players.NewEntity(&networkID{w.nextID}, &rigidBody{body, shapeID}, &health{100}, &playerInput{}, &movement{}, &weapon{})
 	w.byNetworkID[w.nextID], w.shapes[shapeID.Id] = entity, entity
-	w.playerCount++
+	w.stats[w.nextID] = &Stats{}
 	return w.nextID
+}
+
+func (w *World) PlayerStats(id uint32) Stats {
+	if stats := w.stats[id]; stats != nil {
+		return *stats
+	}
+	return Stats{}
+}
+
+func (w *World) PlayerAlive(id uint32) bool {
+	physicsMu.Lock()
+	defer physicsMu.Unlock()
+	entity, ok := w.byNetworkID[id]
+	return ok && w.players.HasAll(entity) && w.bodies.Get(entity).body.IsEnabled() != 0
 }
 
 func (w *World) RemovePlayer(id uint32) {
@@ -205,7 +228,7 @@ func (w *World) RemovePlayer(id uint32) {
 	p.body.DestroyBody()
 	w.ecs.RemoveEntity(entity)
 	delete(w.byNetworkID, id)
-	w.playerCount--
+	delete(w.stats, id)
 	removals := w.removals[:0]
 	projectiles := w.projectileFilter.Query()
 	for projectiles.Next() {
@@ -221,6 +244,8 @@ func (w *World) RemovePlayer(id uint32) {
 // SetInput accepts newer input within the forward half of the uint32 sequence space.
 // Presses between ticks coalesce into the first pending action per button.
 func (w *World) SetInput(id uint32, input Input) bool {
+	physicsMu.Lock()
+	defer physicsMu.Unlock()
 	entity, ok := w.byNetworkID[id]
 	if !ok || !w.players.HasAll(entity) {
 		return false
@@ -230,13 +255,22 @@ func (w *World) SetInput(id uint32, input Input) bool {
 	if p.hasInput && int32(input.ID-p.input.ID) <= 0 {
 		return false
 	}
-	if input.Buttons&Dash != 0 && p.input.Buttons&Dash == 0 && !p.dashPending {
-		p.dashPending = true
+	switch {
+	case w.bodies.Get(entity).body.IsEnabled() != 0:
+		if input.Buttons&Dash != 0 && p.input.Buttons&Dash == 0 && !p.dashPending {
+			p.dashPending = true
+			p.dashInput = input
+		}
+		if input.Buttons&Fire != 0 && p.input.Buttons&Fire == 0 && !p.firePending {
+			p.firePending = true
+			p.fireAim = input.Aim
+		}
+	case input.Buttons&Dash == 0:
+		p.dashWaiting = false
+		p.dashPending = false
+	case p.input.Buttons&Dash == 0:
+		p.dashWaiting = true
 		p.dashInput = input
-	}
-	if input.Buttons&Fire != 0 && p.input.Buttons&Fire == 0 && !p.firePending {
-		p.firePending = true
-		p.fireAim = input.Aim
 	}
 	p.input, p.inputTick, p.hasInput = input, w.Tick, true
 	return true
@@ -249,6 +283,7 @@ func (w *World) Step() {
 	w.updateMovement()
 	w.updateWeapons()
 	w.physics.Step(1.0/TickRate, 4)
+	w.updatePlayerSpawns()
 	w.updateProjectiles()
 	w.updateResources()
 }

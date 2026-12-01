@@ -6,7 +6,7 @@
 /*   By: mle-flem <mle-flem@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/10 21:41:30 by mle-flem          #+#    #+#             */
-/*   Updated: 2026/11/18 05:54:18 by uanglade         ###   ########.fr       */
+/*   Updated: 2026/12/01 04:06:31 by uanglade         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -23,7 +23,9 @@
 #include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
 
+#include "game/camera.hpp"
 #include "game/colors.hpp"
+#include "game/platform.hpp"
 #include "game/simulation.hpp"
 
 namespace {
@@ -232,10 +234,13 @@ void Renderer::init()
     intensity_loc_ = GetShaderLocation(composite_shader_, "bloomIntensity");
     light_map_texture_loc_ = GetShaderLocation(composite_shader_, "lightMap");
     shadow_map_texture_loc_ = GetShaderLocation(light_map_shader_, "shadowMap");
+    initialized_ = true;
 }
 
 Renderer::~Renderer()
 {
+    if (!initialized_)
+        return;
     for (size_t i = 0; i < simulation::TankType::paths.size(); ++i) {
         for (size_t j = 0; j < tank_teams_count; ++j) {
             UnloadTexture(tank_textures_[i][j]);
@@ -525,8 +530,11 @@ void Renderer::render_scene(simulation::Simulation &sim)
     const Vector2 mouse_screen = GetMousePosition();
     const Vector2 mouse_world_raylib
         = GetScreenToWorld2D(mouse_screen, camera_);
-    DrawTexture(crosshair_, mouse_world_raylib.x - (crosshair_.width / 2.F),
-        mouse_world_raylib.y - (crosshair_.height / 2.F), WHITE);
+    int touch_count = GetTouchPointCount();
+    if (touch_count == 0) {
+        DrawTexture(crosshair_, mouse_world_raylib.x - (crosshair_.width / 2.F),
+            mouse_world_raylib.y - (crosshair_.height / 2.F), WHITE);
+    }
 
     EndMode2D();
     EndTextureMode();
@@ -790,15 +798,19 @@ void Renderer::update_camera(simulation::Simulation &sim)
     const auto camera_look_ahead = 0.5F;
     const float max_camera_dist = 100.F;
 
-    const auto &player_transform = *sim.get_player_transform();
-    // const auto &player_tank = registry->get<simulation::Tank>(*tank);
-
     camera_.offset
         = { .x = GetRenderWidth() / 2.F, .y = GetRenderHeight() / 2.F };
     camera_.rotation = 0;
     camera_.zoom = camera_zoom * display_scale();
 
-    glm::vec2 player_origin(player_transform.pos.x, player_transform.pos.y);
+    const auto *player_transform = sim.get_player_transform();
+    if (!player_transform) {
+        camera_tracking_ = false;
+        return;
+    }
+    glm::vec2 player_origin(player_transform->pos.x, player_transform->pos.y);
+    keep_player_visible(camera_, { .x = player_origin.x, .y = player_origin.y },
+        camera_tracking_);
 
     const Vector2 mouse_screen = GetMousePosition();
     const Vector2 mouse_world_raylib
@@ -819,9 +831,11 @@ void Renderer::update_camera(simulation::Simulation &sim)
         camera_target = player_origin;
 
     camera_target = glm::mix(glm::vec2(camera_.target.x, camera_.target.y),
-        camera_target, smoothing * delta_time);
+        camera_target, glm::clamp(smoothing * delta_time, 0.F, 1.F));
 
     camera_.target = { .x = camera_target.x, .y = camera_target.y };
+    keep_player_visible(camera_, { .x = player_origin.x, .y = player_origin.y },
+        camera_tracking_);
 }
 
 void Renderer::draw_progress_bar(glm::vec2 pos, glm::vec2 size,
@@ -853,6 +867,9 @@ void Renderer::draw_player_status(simulation::Simulation &sim)
     (void)this;
     auto *registry = sim.get_registry();
     entt::entity player = sim.get_player();
+    if (!registry->valid(player)
+        || !registry->all_of<simulation::Health, simulation::Tank>(player))
+        return;
     simulation::Health player_health
         = registry->get<simulation::Health>(player);
     simulation::Tank &player_tank = registry->get<simulation::Tank>(player);

@@ -1,6 +1,10 @@
 package auth
 
-import "time"
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
 
 type ResetPasswordRequest struct {
 	Password string `json:"password" validate:"required,min=10,max=72,password_complexity" example:"S3curePass!"`
@@ -54,6 +58,17 @@ type MessageExport struct {
 	Body         string    `json:"body"`
 }
 
+//nolint:govet // Field order follows the API response.
+type MatchExport struct {
+	MatchID            uuid.UUID `json:"match_id"`
+	EndedAt            time.Time `json:"ended_at"`
+	Kills              int64     `json:"kills"`
+	DestroyedResources int64     `json:"destroyed_resources"`
+	Deaths             int64     `json:"deaths"`
+	TotalXP            int64     `json:"total_xp"`
+	MaxXP              int64     `json:"max_xp"`
+}
+
 type DataExport struct {
 	ID                     string          `json:"id" example:"a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"`
 	Username               string          `json:"username" example:"Great_player"`
@@ -62,5 +77,6 @@ type DataExport struct {
 	FriendRequestsReceived []string        `json:"received_friend_requests"`
 	FriendRequestsSent     []string        `json:"sent_friend_requests"`
 	Messages               []MessageExport `json:"messages"`
+	Matches                []MatchExport   `json:"matches"`
 	Verified               bool            `json:"verified" example:"true"`
 }

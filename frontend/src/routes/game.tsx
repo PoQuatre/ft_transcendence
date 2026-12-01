@@ -3,7 +3,9 @@ import { createEffect, createSignal, Show } from 'solid-js';
 
 import { useWebRTC } from '~/context/WebRTCContext';
 
+import { type Death, DeathScreen } from '../components/DeathScreen';
 import Game from '../components/Game';
+import { type MatchResult, MatchEndScreen } from '../components/MatchEndScreen';
 import { type LobbyPlayer, ScoreBar } from '../components/ScoreBar';
 
 type Lobby = {
@@ -19,11 +21,33 @@ const count = (value: unknown) =>
     ? value
     : undefined;
 
+const isPlayer = (player: unknown): player is LobbyPlayer =>
+  player !== null &&
+  typeof player === 'object' &&
+  'id' in player &&
+  typeof player.id === 'string' &&
+  'username' in player &&
+  typeof player.username === 'string';
+
+const toPlayer = (player: LobbyPlayer): LobbyPlayer => ({
+  id: player.id,
+  username: player.username,
+  xp: count(player.xp),
+  kills: count(player.kills),
+  shapes: count(player.shapes),
+});
+
+// Pause entre deux manches si le serveur ne la précise pas.
+const DEFAULT_NEXT_ROUND_MS = 10_000;
+const DEFAULT_RESPAWN_MS = 5000;
+
 export default function GamePage() {
   const network = useWebRTC();
   const [lobby, setLobby] = createSignal<Lobby>();
   const [error, setError] = createSignal('');
   const [joining, setJoining] = createSignal(false);
+  const [matchEnd, setMatchEnd] = createSignal<MatchResult>();
+  const [death, setDeath] = createSignal<Death>();
 
   function join(channel: RTCDataChannel) {
     if (channel.readyState !== 'open') return;
@@ -41,6 +65,8 @@ export default function GamePage() {
     () => network.channels().control,
     (channel) => {
       setLobby(undefined);
+      setMatchEnd(undefined);
+      setDeath(undefined);
       setJoining(false);
       setError('');
       if (!channel) return undefined;
@@ -48,6 +74,8 @@ export default function GamePage() {
       const onOpen = () => join(channel);
       const onClose = () => {
         setLobby(undefined);
+        setMatchEnd(undefined);
+        setDeath(undefined);
         setJoining(false);
       };
       const onMessage = (event: MessageEvent) => {
@@ -62,25 +90,11 @@ export default function GamePage() {
             typeof message.lobbyId === 'string' &&
             'players' in message &&
             Array.isArray(message.players) &&
-            message.players.every(
-              (player: unknown) =>
-                player !== null &&
-                typeof player === 'object' &&
-                'id' in player &&
-                typeof player.id === 'string' &&
-                'username' in player &&
-                typeof player.username === 'string',
-            )
+            message.players.every(isPlayer)
           ) {
             setLobby({
               lobbyId: message.lobbyId,
-              players: message.players.map((player: LobbyPlayer) => ({
-                id: player.id,
-                username: player.username,
-                xp: count(player.xp),
-                kills: count(player.kills),
-                shapes: count(player.shapes),
-              })),
+              players: message.players.map(toPlayer),
               selfId:
                 'selfId' in message && typeof message.selfId === 'string'
                   ? message.selfId
@@ -93,8 +107,42 @@ export default function GamePage() {
             });
             setJoining(false);
             setError('');
+          } else if (message.type === 'PlayerDied') {
+            setDeath({
+              killerId:
+                'killerId' in message && typeof message.killerId === 'string'
+                  ? message.killerId
+                  : undefined,
+              respawnMs:
+                ('respawnMs' in message
+                  ? count(message.respawnMs)
+                  : undefined) ?? DEFAULT_RESPAWN_MS,
+              receivedAt: performance.now(),
+            });
+          } else if (message.type === 'PlayerRespawned') {
+            setDeath(undefined);
+          } else if (message.type === 'RoundStarted') {
+            setDeath(undefined);
+            setMatchEnd(undefined);
+          } else if (
+            message.type === 'MatchEnded' &&
+            'players' in message &&
+            Array.isArray(message.players) &&
+            message.players.every(isPlayer)
+          ) {
+            setDeath(undefined);
+            setMatchEnd({
+              players: message.players.map(toPlayer),
+              nextRoundMs:
+                ('nextRoundMs' in message
+                  ? count(message.nextRoundMs)
+                  : undefined) ?? DEFAULT_NEXT_ROUND_MS,
+              receivedAt: performance.now(),
+            });
           } else if (message.type === 'GameLeft') {
             setLobby(undefined);
+            setMatchEnd(undefined);
+            setDeath(undefined);
             setJoining(false);
           } else if (
             message.type === 'Error' &&
@@ -167,8 +215,22 @@ export default function GamePage() {
               remainingMs={current().remainingMs}
               receivedAt={current().receivedAt}
             />
-            <div class="min-h-0 flex-1">
+            <div class="relative min-h-0 flex-1">
               <Game />
+              <Show when={!matchEnd() && death()}>
+                {(dead) => (
+                  <DeathScreen
+                    death={dead()}
+                    players={current().players}
+                    selfId={current().selfId}
+                  />
+                )}
+              </Show>
+              <Show when={matchEnd()}>
+                {(result) => (
+                  <MatchEndScreen result={result()} selfId={current().selfId} />
+                )}
+              </Show>
             </div>
           </div>
         )}
