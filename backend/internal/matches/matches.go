@@ -75,45 +75,75 @@ func (r *Repository) Save(ctx context.Context, endedAt time.Time, players []Play
 			return uuid.Nil, errors.New("invalid player statistics")
 		}
 	}
+
 	var id uuid.UUID
+
 	err := r.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := tx.NewRaw("INSERT INTO matches (ended_at) VALUES (?) RETURNING id", endedAt).Scan(ctx, &id); err != nil {
+		err := tx.NewInsert().
+			Table("matches").
+			Model(&map[string]any{"ended_at": endedAt}).
+			Returning("id").
+			Scan(ctx, &id)
+		if err != nil {
 			return fmt.Errorf("insert match: %w", err)
 		}
+
 		for _, p := range players {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO match_players
-				(match_id, user_id, was_registered, kills, destroyed_resources, deaths, total_xp, max_xp)
-				VALUES (?, (SELECT id FROM users WHERE id = ? FOR KEY SHARE), ?, ?, ?, ?, ?, ?)`, id, p.UserID, p.UserID != nil,
-				p.Kills, p.DestroyedResources, p.Deaths, p.Kills*5+p.DestroyedResources, p.MaxXP); err != nil {
+			if _, err := insertPlayerQuery(tx, id, p).Exec(ctx); err != nil {
 				return fmt.Errorf("insert player: %w", err)
 			}
 		}
+
 		return nil
 	})
 	if err != nil {
 		return uuid.Nil, err
 	}
+
 	return id, nil
+}
+
+func insertPlayerQuery(db bun.IDB, id uuid.UUID, p PlayerInput) *bun.InsertQuery {
+	user := db.NewSelect().Table("users").Column("id").Where("id = ?", p.UserID).For("KEY SHARE")
+	values := map[string]any{
+		"match_id":            id,
+		"user_id":             bun.SafeQuery("(?)", user),
+		"was_registered":      p.UserID != nil,
+		"kills":               p.Kills,
+		"destroyed_resources": p.DestroyedResources,
+		"deaths":              p.Deaths,
+		"total_xp":            p.Kills*5 + p.DestroyedResources,
+		"max_xp":              p.MaxXP,
+	}
+	return db.NewInsert().Table("match_players").Model(&values)
 }
 
 func players(ctx context.Context, db bun.IDB, id uuid.UUID) ([]Player, error) {
 	players := make([]Player, 0)
-	err := db.NewRaw(`SELECT p.user_id, CASE WHEN p.user_id IS NOT NULL THEN 'registered'
-		WHEN p.was_registered THEN 'deleted' ELSE 'guest' END AS user_status,
-		u.username, p.kills, p.destroyed_resources, p.deaths, p.total_xp, p.max_xp
-		FROM match_players p LEFT JOIN users u ON u.id = p.user_id
-		WHERE p.match_id = ? ORDER BY p.id`, id).Scan(ctx, &players)
+	err := playerQuery(db).Where("p.match_id = ?", id).OrderExpr("p.id").Scan(ctx, &players)
 	return players, err
+}
+
+func playerQuery(db bun.IDB) *bun.SelectQuery {
+	return db.NewSelect().
+		TableExpr("match_players AS p").
+		Column("p.user_id", "u.username", "p.kills", "p.destroyed_resources", "p.deaths", "p.total_xp", "p.max_xp").
+		ColumnExpr("CASE WHEN p.user_id IS NOT NULL THEN 'registered' WHEN p.was_registered THEN 'deleted' ELSE 'guest' END AS user_status").
+		Join("LEFT JOIN users AS u ON u.id = p.user_id")
 }
 
 func (r *Repository) Get(ctx context.Context, id uuid.UUID) (Match, error) {
 	var match Match
 	// Match metadata and player identities must reflect the same database snapshot.
 	err := r.db.RunInTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}, func(ctx context.Context, tx bun.Tx) error {
-		if err := tx.NewRaw("SELECT id AS match_id, ended_at FROM matches WHERE id = ?", id).Scan(ctx, &match); err != nil {
+		err := tx.NewSelect().
+			Table("matches").
+			ColumnExpr("id AS match_id, ended_at").
+			Where("id = ?", id).
+			Scan(ctx, &match)
+		if err != nil {
 			return err
 		}
-		var err error
 		match.Players, err = players(ctx, tx, id)
 		return err
 	})
@@ -133,16 +163,22 @@ func (r *Repository) History(ctx context.Context, id uuid.UUID, limit, offset in
 
 func historyForUser(ctx context.Context, db bun.IDB, id uuid.UUID, limit, offset int) (History, error) {
 	history := History{Matches: make([]Match, 0), Limit: limit, Offset: offset}
-	var exists bool
-	if err := db.NewRaw("SELECT EXISTS (SELECT 1 FROM users WHERE id = ?)", id).Scan(ctx, &exists); err != nil {
+	exists, err := db.NewSelect().Table("users").Where("id = ?", id).Exists(ctx)
+	if err != nil {
 		return history, err
 	}
 	if !exists {
 		return history, sql.ErrNoRows
 	}
-	err := db.NewRaw(`SELECT m.id AS match_id, m.ended_at FROM matches m
-		JOIN match_players p ON p.match_id = m.id WHERE p.user_id = ?
-		ORDER BY m.ended_at DESC, m.id DESC LIMIT ? OFFSET ?`, id, limit, offset).Scan(ctx, &history.Matches)
+	err = db.NewSelect().
+		TableExpr("matches AS m").
+		ColumnExpr("m.id AS match_id, m.ended_at").
+		Join("JOIN match_players AS p ON p.match_id = m.id").
+		Where("p.user_id = ?", id).
+		OrderExpr("m.ended_at DESC, m.id DESC").
+		Limit(int64(limit)).
+		Offset(int64(offset)).
+		Scan(ctx, &history.Matches)
 	if err != nil {
 		return history, err
 	}
@@ -160,12 +196,11 @@ func historyForUser(ctx context.Context, db bun.IDB, id uuid.UUID, limit, offset
 		Player  `bun:",embed"`
 		MatchID uuid.UUID `bun:"match_id"`
 	}
-	err = db.NewRaw(`SELECT p.match_id, p.user_id,
-		CASE WHEN p.user_id IS NOT NULL THEN 'registered'
-		WHEN p.was_registered THEN 'deleted' ELSE 'guest' END AS user_status,
-		u.username, p.kills, p.destroyed_resources, p.deaths, p.total_xp, p.max_xp
-		FROM match_players p LEFT JOIN users u ON u.id = p.user_id
-		WHERE p.match_id IN (?) ORDER BY p.id`, bun.List(ids)).Scan(ctx, &players)
+	err = playerQuery(db).
+		Column("p.match_id").
+		Where("p.match_id IN (?)", bun.List(ids)).
+		OrderExpr("p.id").
+		Scan(ctx, &players)
 	if err != nil {
 		return history, err
 	}
