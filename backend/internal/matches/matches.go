@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"math"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/alexedwards/scs/v2"
@@ -182,6 +181,8 @@ func RegisterRoutes(group *echo.Group, repo *Repository, sessions *scs.SessionMa
 	h := handler{repo: repo}
 	group.GET("/matches/:id", h.getMatch)
 	group.GET("/users/:id/matches", h.getHistory)
+	group.GET("/users/:id/stats", h.getStats)
+	group.GET("/leaderboard", h.getLeaderboard)
 }
 
 type handler struct{ repo *Repository }
@@ -243,18 +244,9 @@ func (h handler) getHistory(c *echo.Context) error {
 	if err != nil {
 		return echo.NewHTTPError(http.StatusBadRequest, "invalid user id")
 	}
-	limit, offset := 20, 0
-	if value := c.QueryParam("limit"); value != "" {
-		limit, err = strconv.Atoi(value)
-		if err != nil || limit < 1 || limit > 100 {
-			return echo.NewHTTPError(http.StatusBadRequest, "limit must be between 1 and 100")
-		}
-	}
-	if value := c.QueryParam("offset"); value != "" {
-		offset, err = strconv.Atoi(value)
-		if err != nil || offset < 0 {
-			return echo.NewHTTPError(http.StatusBadRequest, "offset must be nonnegative")
-		}
+	limit, offset, err := pagination(c, 20)
+	if err != nil {
+		return err
 	}
 	history, err := h.repo.History(c.Request().Context(), id, limit, offset)
 	if errors.Is(err, sql.ErrNoRows) {

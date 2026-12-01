@@ -77,4 +77,17 @@ func TestMatchSwaggerDocumentation(t *testing.T) {
 			t.Errorf("matches.Player.%s must be nullable", field)
 		}
 	}
+	for path, response := range map[string]string{
+		"/api/leaderboard":      "#/definitions/matches.Leaderboard",
+		"/api/users/{id}/stats": "#/definitions/matches.Stats",
+	} {
+		op, ok := spec.Paths[path]["get"]
+		if !ok {
+			t.Errorf("missing GET %s", path)
+			continue
+		}
+		if len(op.Security) != 2 || op.Responses["200"].Schema.Ref != response {
+			t.Errorf("%s security = %+v, response = %q", path, op.Security, op.Responses["200"].Schema.Ref)
+		}
+	}
 }
