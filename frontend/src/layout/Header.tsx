@@ -274,7 +274,7 @@ export const Header: Component = () => {
             class="md:hidden absolute left-0 right-0 top-full border-b border-border-subtle/85 bg-surface-1 px-margin py-space-sm font-mono text-xs font-bold tracking-wider uppercase shadow-2xl"
           >
             <ul class="flex flex-col gap-1">
-              <For each={links}>
+              <For each={links()}>
                 {(link) => (
                   <li>
                     <a
