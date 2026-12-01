@@ -9,12 +9,27 @@ enum EntityKind : uint8 {
 
 enum ResourceShape : uint8 {
   Circle = 0,
-  Square = 1
+  Square = 1,
+  Triangle = 2
 }
 
 struct Vec2 {
   x: int16;
   y: int16;
+}
+
+enum Color : uint8 {
+  ColorCyan        = 0,
+  ColorGreen       = 1,
+  ColorPink        = 2,
+  ColorAmber       = 3,
+  ColorWhite       = 4,
+  ColorBackground  = 5,
+  ColorGrid        = 6,
+  ColorBlack       = 7,
+  ColorRed         = 8,
+  ColorBlue        = 9,
+  ColorTransparent = 10
 }
 
 table EntityState {
@@ -26,4 +41,6 @@ table EntityState {
   health: uint16;
   rotation: uint16; // One turn maps to 0..65535.
   resource_shape: ResourceShape;
+  color: Color;
+  name: string;
 }

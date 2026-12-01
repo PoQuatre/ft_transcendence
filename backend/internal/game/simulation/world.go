@@ -43,15 +43,17 @@ type Input struct {
 }
 
 type State struct {
-	ID        uint32
-	X, Y      float32
-	VX, VY    float32
-	LastInput uint32
-	Rotation  float32
-	Aim       uint16
-	Health    uint16
-	Kind      uint8
-	Square    bool
+	ID            uint32
+	X, Y          float32
+	VX, VY        float32
+	LastInput     uint32
+	Rotation      float32
+	Aim           uint16
+	Health        uint16
+	Kind          uint8
+	RessourceKind RessourceKind
+	Color         Color
+	Name          string
 }
 
 type Stats struct {
@@ -61,26 +63,28 @@ type Stats struct {
 
 type World struct {
 	ecs              *ecs.World
-	players          *ecs.Map6[networkID, rigidBody, health, playerInput, movement, weapon]
+	players          *ecs.Map7[networkID, rigidBody, health, playerInput, movement, weapon, Color]
 	byNetworkID      map[uint32]ecs.Entity
 	stats            map[uint32]*Stats
 	networkIDs       *ecs.Map1[networkID]
-	resources        *ecs.Map4[networkID, rigidBody, health, resource]
-	projectiles      *ecs.Map3[networkID, projectileMotion, projectile]
+	resources        *ecs.Map5[networkID, rigidBody, health, resource, Color]
+	projectiles      *ecs.Map4[networkID, projectileMotion, projectile, Color]
 	bodies           *ecs.Map1[rigidBody]
 	healths          *ecs.Map1[health]
 	inputs           *ecs.Map1[playerInput]
 	movements        *ecs.Map1[movement]
 	resourceData     *ecs.Map1[resource]
+	colors           *ecs.Map1[Color]
 	movementFilter   *ecs.Filter3[rigidBody, playerInput, movement]
-	weaponFilter     *ecs.Filter4[networkID, rigidBody, playerInput, weapon]
-	playerFilter     *ecs.Filter4[networkID, rigidBody, health, playerInput]
-	resourceFilter   *ecs.Filter4[networkID, rigidBody, health, resource]
-	projectileFilter *ecs.Filter3[networkID, projectileMotion, projectile]
+	weaponFilter     *ecs.Filter5[networkID, rigidBody, playerInput, weapon, Color]
+	playerFilter     *ecs.Filter5[networkID, rigidBody, health, playerInput, Color]
+	resourceFilter   *ecs.Filter5[networkID, rigidBody, health, resource, Color]
+	projectileFilter *ecs.Filter4[networkID, projectileMotion, projectile, Color]
 	shapes           map[box2d.ShapeId]ecs.Entity
 	rng              *rand.Rand
 	spawns           []projectileSpawn
 	removals         []uint32
+	Names            map[uint32]string
 	projectileCount  int
 	physics          box2d.World
 	nextID           uint32
@@ -107,23 +111,24 @@ func newWorld(rng *rand.Rand) *World {
 	def.Gravity = box2d.Vec2{}
 	w := &World{
 		ecs:              e,
-		players:          ecs.NewMap6[networkID, rigidBody, health, playerInput, movement, weapon](e),
+		players:          ecs.NewMap7[networkID, rigidBody, health, playerInput, movement, weapon, Color](e),
 		byNetworkID:      make(map[uint32]ecs.Entity),
 		stats:            make(map[uint32]*Stats),
 		networkIDs:       ecs.NewMap1[networkID](e),
-		resources:        ecs.NewMap4[networkID, rigidBody, health, resource](e),
-		projectiles:      ecs.NewMap3[networkID, projectileMotion, projectile](e),
+		resources:        ecs.NewMap5[networkID, rigidBody, health, resource, Color](e),
+		projectiles:      ecs.NewMap4[networkID, projectileMotion, projectile, Color](e),
 		bodies:           ecs.NewMap1[rigidBody](e),
 		healths:          ecs.NewMap1[health](e),
 		inputs:           ecs.NewMap1[playerInput](e),
 		movements:        ecs.NewMap1[movement](e),
 		resourceData:     ecs.NewMap1[resource](e),
 		movementFilter:   ecs.NewFilter3[rigidBody, playerInput, movement](e),
-		weaponFilter:     ecs.NewFilter4[networkID, rigidBody, playerInput, weapon](e),
-		playerFilter:     ecs.NewFilter4[networkID, rigidBody, health, playerInput](e),
-		resourceFilter:   ecs.NewFilter4[networkID, rigidBody, health, resource](e),
-		projectileFilter: ecs.NewFilter3[networkID, projectileMotion, projectile](e),
+		weaponFilter:     ecs.NewFilter5[networkID, rigidBody, playerInput, weapon, Color](e),
+		playerFilter:     ecs.NewFilter5[networkID, rigidBody, health, playerInput, Color](e),
+		resourceFilter:   ecs.NewFilter5[networkID, rigidBody, health, resource, Color](e),
+		projectileFilter: ecs.NewFilter4[networkID, projectileMotion, projectile, Color](e),
 		shapes:           make(map[box2d.ShapeId]ecs.Entity),
+		Names:            make(map[uint32]string),
 		physics:          box2d.CreateWorld(def),
 		rng:              rng,
 	}
@@ -157,6 +162,7 @@ func newWorld(rng *rand.Rand) *World {
 		shapeDef.Density *= 3
 		shapeDef.Material.Restitution = 0.4
 		square := w.nextID%2 == 0
+		resKind := RessourceKind(w.rng.IntN(2))
 		var shapeID box2d.Shape
 		if square {
 			shape := box2d.MakeBox(1, 1)
@@ -165,7 +171,8 @@ func newWorld(rng *rand.Rand) *World {
 			shape := box2d.Circle{Radius: 1}
 			shapeID = body.CreateCircleShape(shapeDef, shape)
 		}
-		entity := w.resources.NewEntity(&networkID{w.nextID}, &rigidBody{body, shapeID}, &health{100}, &resource{square: square})
+		color := ColorAmber
+		entity := w.resources.NewEntity(&networkID{w.nextID}, &rigidBody{body, shapeID}, &health{100}, &resource{kind: resKind}, &color)
 		w.byNetworkID[w.nextID], w.shapes[shapeID.Id] = entity, entity
 		if w.nextID == 20 {
 			break
@@ -196,7 +203,8 @@ func (w *World) AddPlayer() uint32 {
 	shapeID := body.CreateCircleShape(shapeDef, shape)
 	body.Disable()
 	w.spawnPlayer(body, box2d.Vec2{})
-	entity := w.players.NewEntity(&networkID{w.nextID}, &rigidBody{body, shapeID}, &health{100}, &playerInput{}, &movement{}, &weapon{})
+	color := Color(w.rng.IntN(4))
+	entity := w.players.NewEntity(&networkID{w.nextID}, &rigidBody{body, shapeID}, &health{100}, &playerInput{}, &movement{}, &weapon{}, &color)
 	w.byNetworkID[w.nextID], w.shapes[shapeID.Id] = entity, entity
 	w.stats[w.nextID] = &Stats{}
 	return w.nextID
@@ -232,7 +240,7 @@ func (w *World) RemovePlayer(id uint32) {
 	removals := w.removals[:0]
 	projectiles := w.projectileFilter.Query()
 	for projectiles.Next() {
-		netID, _, p := projectiles.Get()
+		netID, _, p, _ := projectiles.Get()
 		if p.owner == id {
 			removals = append(removals, netID.value)
 		}

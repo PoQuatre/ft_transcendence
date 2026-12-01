@@ -48,7 +48,7 @@ func (w *World) updateWeapons() {
 	// Contested projectile slots follow Ark's query order, not a stable priority.
 	players := w.weaponFilter.Query()
 	for players.Next() {
-		id, body, input, gun := players.Get()
+		id, body, input, gun, color := players.Get()
 		if body.body.IsEnabled() == 0 {
 			continue
 		}
@@ -66,6 +66,7 @@ func (w *World) updateWeapons() {
 				id:     networkID{w.nextID},
 				motion: projectileMotion{x: pos.X + dx*1.2, y: pos.Y + dy*1.2, vx: dx * 25, vy: dy * 25},
 				shot:   projectile{aim: aim, expires: w.Tick + TickRate*2, owner: id.value},
+				color:  *color,
 			})
 			gun.lastFire, gun.fired = w.Tick, true
 		}

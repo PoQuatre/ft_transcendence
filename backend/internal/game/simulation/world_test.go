@@ -555,7 +555,7 @@ func TestPlayerSpawnRetriesWhenBlocked(t *testing.T) {
 				entity := w.byNetworkID[id]
 				w.bodies.Get(entity).body.SetLinearVelocity(velocity)
 				w.movements.Get(entity).lastDash = 17
-				_, _, _, _, _, gun := w.players.Get(entity)
+				_, _, _, _, _, gun, _ := w.players.Get(entity)
 				gun.lastFire = 23
 			}
 			const seed = 123
@@ -601,7 +601,7 @@ func TestPlayerSpawnRetriesWhenBlocked(t *testing.T) {
 			}
 			if respawn {
 				entity := w.byNetworkID[id]
-				_, _, _, _, _, gun := w.players.Get(entity)
+				_, _, _, _, _, gun, _ := w.players.Get(entity)
 				if body.GetLinearVelocity() != velocity || w.movements.Get(entity).lastDash != 17 || gun.lastFire != 23 || w.inputs.Get(entity).input.ID != 2 {
 					t.Fatal("delayed respawn did not preserve player state")
 				}
@@ -768,7 +768,7 @@ func TestResourcesSpawnAndDrift(t *testing.T) {
 		if r.GetMass() < playerMass*2.99 {
 			t.Fatal("resource is not heavier than a player")
 		}
-		if w.resourceData.Get(entity).square {
+		if w.resourceData.Get(entity).kind == RessourceSquare {
 			squares++
 		}
 		v := r.GetLinearVelocity()

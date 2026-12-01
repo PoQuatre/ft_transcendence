@@ -198,6 +198,7 @@ func (s *Server) control(peer *pion.PeerConnection, channel *pion.DataChannel, m
 			p.deaths, p.dead = 0, false
 			if !room.postGame && time.Now().Before(room.deadline) {
 				p.entityID = room.world.AddPlayer()
+				room.world.Names[p.entityID] = p.Username
 				room.joinGame(p)
 			} else {
 				p.entityID = 0

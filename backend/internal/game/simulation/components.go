@@ -38,9 +38,17 @@ type weapon struct {
 	fired    bool
 }
 
+type RessourceKind uint8
+
+const (
+	RessourceSquare RessourceKind = iota
+	RessourceCircle
+	RessourceTriangle
+)
+
 type resource struct {
 	respawn uint32
-	square  bool
+	kind    RessourceKind
 }
 
 type projectileMotion struct {
@@ -57,4 +65,21 @@ type projectileSpawn struct {
 	id     networkID
 	motion projectileMotion
 	shot   projectile
+	color  Color
 }
+
+type Color uint8
+
+const (
+	ColorCyan Color = iota
+	ColorGreen
+	ColorPink
+	ColorAmber
+	ColorWhite
+	ColorBackground
+	ColorGrid
+	ColorBlack
+	ColorRed
+	ColorBlue
+	ColorTransparent
+)

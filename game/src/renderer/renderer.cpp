@@ -6,7 +6,7 @@
 /*   By: mle-flem <mle-flem@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/10 21:41:30 by mle-flem          #+#    #+#             */
-/*   Updated: 2026/12/01 04:06:31 by uanglade         ###   ########.fr       */
+/*   Updated: 2026/12/01 18:49:20 by uanglade         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -22,6 +22,7 @@
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
+#include <numbers>
 
 #include "game/camera.hpp"
 #include "game/colors.hpp"
@@ -433,7 +434,31 @@ void Renderer::render_scene(simulation::Simulation &sim)
                     res->health, res->max_health);
             }
             break;
-        default:
+        case simulation::ShapeType::SHAPE_TRIANGLE:
+            const float radius
+                = shape.triangle.size / std::numbers::sqrt3_v<float>;
+
+            const float rotation = transform.rotation - M_PI_2;
+
+            std::array<glm::vec2, 3> vertices;
+
+            for (int i = 0; i < 3; ++i) {
+                const float angle = rotation + (i * 2.F * M_PI / 3.F);
+
+                vertices[i] = { transform.pos.x + (radius * std::cos(angle)),
+                    transform.pos.y + (radius * std::sin(angle)) };
+            }
+
+            // Draw triangle edges
+            for (int i = 0; i < 3; ++i) {
+                const auto &a = vertices[i];
+                const auto &b = vertices[(i + 1) % 3];
+
+                DrawLineV({ .x = a.x, .y = a.y }, { .x = b.x, .y = b.y },
+                    Colors::colors[color]);
+
+                shadow_segments.emplace_back(a, b);
+            }
             break;
         }
     }
@@ -867,75 +892,43 @@ void Renderer::draw_player_status(simulation::Simulation &sim)
     (void)this;
     auto *registry = sim.get_registry();
     entt::entity player = sim.get_player();
-    if (!registry->valid(player)
-        || !registry->all_of<simulation::Health, simulation::Tank>(player))
-        return;
     simulation::Health player_health
         = registry->get<simulation::Health>(player);
-    simulation::Tank &player_tank = registry->get<simulation::Tank>(player);
 
-    const uint32_t width = GetRenderWidth() / display_scale();
-    const uint32_t height = GetRenderHeight() / display_scale();
+    const uint32_t width = GetRenderWidth();
+    const uint32_t height = GetRenderHeight();
 
     const float bar_width = width * 0.35F;
     const float bar_height = height * 0.05F;
     const float health_percentage = player_health.value / player_health.maximum;
-    const float energy_percentage = player_tank.max_energy / player_tank.energy;
+    const float bar_pos_x = width * 0.05F;
+    const float bar_pos_y = height * 0.03F;
 
-    DrawRectangle(width * 0.1F, height - bar_height - (bar_height * 1.25F),
-        bar_width, bar_height, Colors::colors[Colors::COLOR_GRID]);
+    DrawRectangle(bar_pos_x, bar_pos_y, bar_width, bar_height,
+        Colors::colors[Colors::COLOR_GRID]);
 
-    DrawRectangle(width * 0.1F, height - bar_height - (bar_height * 1.15F),
+    DrawRectangle(bar_pos_x, bar_pos_y + (bar_height * 0.05F),
         bar_width * health_percentage, bar_height * 0.85F,
         Colors::colors[Colors::COLOR_RED]);
 
     for (uint32_t i = 0; i < 10; ++i) {
-        const float x = (width * 0.1F) + (bar_width * (i * 0.1F));
-        const float y = height - bar_height - (bar_height * 1.25F);
+        const float x = bar_pos_x + (bar_width * (i * 0.1F));
+        const float y = bar_pos_y;
         DrawLine(x, y, x, y + bar_height, Colors::colors[Colors::COLOR_GRID]);
     }
 
     DrawTriangle(
         {
-            .x = width * 0.09F,
-            .y = height - bar_height - (bar_height * 1.25F),
+            .x = bar_pos_x - 1,
+            .y = bar_pos_y - 1,
         },
         {
-            .x = width * 0.09F,
-            .y = height - (bar_height * 1.25F),
+            .x = bar_pos_x - 1,
+            .y = bar_pos_y + bar_height,
         },
         {
-            .x = (width * 0.09F) + (bar_width * 0.15F),
-            .y = height - bar_height - (bar_height * 1.25F),
-        },
-        Colors::colors[Colors::COLOR_BLACK]);
-
-    DrawRectangle(width * 0.55F, height - bar_height - (bar_height * 1.25F),
-        bar_width, bar_height, Colors::colors[Colors::COLOR_GRID]);
-
-    DrawRectangle((width * 0.55F) + (bar_width * (1.0F - energy_percentage)),
-        height - bar_height - (bar_height * 1.15F),
-        bar_width * energy_percentage, bar_height * 0.85F,
-        Colors::colors[Colors::COLOR_BLUE]);
-
-    for (uint32_t i = 0; i < 10; ++i) {
-        const float x = (width * 0.55F) + (bar_width * (i * 0.1F));
-        const float y = height - bar_height - (bar_height * 1.25F);
-        DrawLine(x, y, x, y + bar_height, Colors::colors[Colors::COLOR_GRID]);
-    }
-
-    DrawTriangle(
-        {
-            .x = (width * 0.56F) + bar_width,
-            .y = height - bar_height - (bar_height * 1.25F),
-        },
-        {
-            .x = (width * 0.56F) + bar_width - (bar_width * 0.15F),
-            .y = height - bar_height - (bar_height * 1.25F),
-        },
-        {
-            .x = (width * 0.56F) + bar_width,
-            .y = height - (bar_height * 1.25F),
+            .x = (bar_pos_x - 1) + (bar_width * 0.15F),
+            .y = bar_pos_y - 1,
         },
         Colors::colors[Colors::COLOR_BLACK]);
 }

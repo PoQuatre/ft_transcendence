@@ -404,7 +404,7 @@ func TestFullLobbySnapshotFitsTransport(t *testing.T) {
 func TestMaximumSnapshotFitsTransport(t *testing.T) {
 	states := make([]simulation.State, 8+20+simulation.MaxProjectiles)
 	for i := range states {
-		states[i] = simulation.State{ID: uint32(i + 1), Kind: simulation.ResourceKind, X: 25, Y: -25, VX: 20, VY: -10, Aim: 30000, Health: 100, Rotation: 1.5, Square: true}
+		states[i] = simulation.State{ID: uint32(i + 1), Kind: simulation.ResourceKind, X: 25, Y: -25, VX: 20, VY: -10, Aim: 30000, Health: 100, Rotation: 1.5, RessourceKind: simulation.RessourceSquare}
 	}
 	packet := snapshot(1, &player{entityID: 1}, states)
 	if len(packet) > 8192 {
@@ -416,7 +416,7 @@ func TestMaximumSnapshotFitsTransport(t *testing.T) {
 }
 
 func TestSnapshotCarriesResourceShapeAndMotion(t *testing.T) {
-	states := []simulation.State{{ID: 1, Kind: simulation.ResourceKind, X: 2, VX: 0.25, Rotation: float32(math.Pi / 2), Square: true}}
+	states := []simulation.State{{ID: 1, Kind: simulation.ResourceKind, X: 2, VX: 0.25, Rotation: float32(math.Pi / 2), RessourceKind: simulation.RessourceSquare}}
 	frame, ok := protocol.ParseMessage(protocol.ChannelState, snapshot(1, &player{}, states))
 	if !ok {
 		t.Fatal("invalid snapshot")

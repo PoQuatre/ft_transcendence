@@ -75,7 +75,7 @@ func (s *Server) simulate() {
 						if p.stateChannel == nil || p.stateChannel.ReadyState() != pion.DataChannelStateOpen || p.stateChannel.BufferedAmount() > 256*1024 {
 							continue
 						}
-						if err := p.stateChannel.Send(snapshot(room.world.Tick, p, room.states)); err != nil {
+						if err := p.stateChannel.Send(snapshot(room.world.Tick, p, room.states, room)); err != nil {
 							slog.Debug("send world state", "error", err)
 						}
 					}
@@ -153,13 +153,17 @@ func (room *lobby) advance(now time.Time) bool {
 	return true
 }
 
-func snapshot(tick uint32, p *player, states []simulation.State) []byte {
+func snapshot(tick uint32, p *player, states []simulation.State, lobby *lobby) []byte {
 	b := flatbuffers.NewBuilder(512)
 	offsets := make([]flatbuffers.UOffsetT, 0, len(states))
 	var ack uint32
 	for _, state := range states {
 		if state.ID == p.entityID {
 			ack = state.LastInput
+		}
+		var nameOffset flatbuffers.UOffsetT
+		if state.Kind == simulation.TankKind {
+			nameOffset = b.CreateString(state.Name)
 		}
 		wire.EntityStateStart(b)
 		wire.EntityStateAddId(b, state.ID)
@@ -173,8 +177,17 @@ func snapshot(tick uint32, p *player, states []simulation.State) []byte {
 			rotation += 2 * math.Pi
 		}
 		wire.EntityStateAddRotation(b, uint16(uint32(math.Round(rotation*65536/(2*math.Pi)))&0xffff))
-		if state.Square {
+		switch state.RessourceKind {
+		case simulation.RessourceSquare:
 			wire.EntityStateAddResourceShape(b, wire.ResourceShapeSquare)
+		case simulation.RessourceCircle:
+			wire.EntityStateAddResourceShape(b, wire.ResourceShapeCircle)
+		case simulation.RessourceTriangle:
+			wire.EntityStateAddResourceShape(b, wire.ResourceShapeTriangle)
+		}
+		wire.EntityStateAddColor(b, wire.Color(state.Color))
+		if state.Kind == simulation.TankKind {
+			wire.EntityStateAddName(b, nameOffset)
 		}
 		offsets = append(offsets, wire.EntityStateEnd(b))
 	}

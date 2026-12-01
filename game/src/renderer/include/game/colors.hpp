@@ -6,7 +6,7 @@
 /*   By: uanglade </var/spool/mail/uanglade>        +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/10/14 20:06:01 by uanglade          #+#    #+#             */
-/*   Updated: 2026/11/16 17:39:45 by uanglade         ###   ########.fr       */
+/*   Updated: 2026/12/01 06:41:53 by uanglade         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -19,10 +19,10 @@
 #include "raylib.h"
 
 namespace game::renderer::Colors {
-
+// #0eb363#00ff3d
 #define COLORS                                                                 \
     X(COLOR_CYAN, 0x00, 0xE5, 0xFF, 0xFF) /*TEAM 1*/                           \
-    X(COLOR_GREEN, 0x12, 0xEE, 0x83, 0xFF) /*TEAM 2*/                          \
+    X(COLOR_GREEN, 0x00, 0xD2, 0x3D, 0xFF) /*TEAM 2*/                          \
     X(COLOR_PINK, 0xFF, 0x50, 0xDF, 0xFF) /*TEAM 3*/                           \
     X(COLOR_AMBER, 0xFF, 0xBB, 0x24, 0xFF) /*TEAM 4*/                          \
     X(COLOR_WHITE, 0xFF, 0xFF, 0xFF, 0xFF)                                     \

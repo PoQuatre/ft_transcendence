@@ -6,7 +6,7 @@
 /*   By: mle-flem <mle-flem@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/10 21:50:46 by mle-flem          #+#    #+#             */
-/*   Updated: 2026/12/01 04:08:58 by uanglade         ###   ########.fr       */
+/*   Updated: 2026/12/01 20:33:01 by uanglade         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -44,7 +44,7 @@ void App::sync_world(
 
         auto &color = registry->get_or_emplace<renderer::Colors::type>(
             entity, renderer::Colors::COLOR_AMBER);
-        color = renderer::Colors::COLOR_AMBER;
+        color = static_cast<renderer::Colors::type>(state->color());
 
         transform.pos
             = { state->position()->x() / 5.F, state->position()->y() / 5.F };
@@ -56,8 +56,9 @@ void App::sync_world(
         transform.rotation = angle - std::numbers::pi_v<float>;
 
         if (state->kind() == protocol::EntityKind::Tank) {
-            const auto *name
-                = state->id() == delta->local_entity_id() ? "You" : "Player";
+            const auto *name = state->id() == delta->local_entity_id()
+                ? "You"
+                : reinterpret_cast<const char *>(state->name()->Data());
             registry
                 ->get_or_emplace<simulation::Tank>(entity,
                     simulation::Tank {
@@ -65,8 +66,6 @@ void App::sync_world(
                         .size = 20,
                         .dir = { -1, 0 },
                         .type = simulation::TankType::TANK_BASIC,
-                        .max_energy = 100,
-                        .energy = 100,
                     })
                 .dir = { -std::cos(angle), -std::sin(angle) };
             registry
@@ -79,8 +78,7 @@ void App::sync_world(
             registry->emplace_or_replace<simulation::PointLight>(entity,
                 simulation::PointLight {
                     .radius = 300.F,
-                    .color
-                    = renderer::Colors::colors[renderer::Colors::COLOR_CYAN],
+                    .color = renderer::Colors::colors[color],
                     .intensity = 1.F,
                     .cast_shadows = true,
                 });
@@ -88,15 +86,37 @@ void App::sync_world(
             transform.pos -= glm::vec2(20.F);
             transform.rotation = state->rotation()
                 * (2.F * std::numbers::pi_v<float> / 65536.F);
-            const bool square
-                = state->resource_shape() == protocol::ResourceShape::Square;
-            registry->emplace_or_replace<simulation::ShapeType>(entity,
-                square ? simulation::ShapeType::SHAPE_RECT
-                       : simulation::ShapeType::SHAPE_CIRCLE);
-            const auto shape = square
-                ? simulation::Shape { .rect
-                      = { .width = 40.F, .height = 40.F }, }
-                : simulation::Shape { .circle = { .size = 40.F } };
+            simulation::Shape shape;
+            switch (state->resource_shape()) {
+            case protocol::ResourceShape::Square:
+                registry->emplace_or_replace<simulation::ShapeType>(
+                    entity, simulation::ShapeType::SHAPE_RECT);
+                shape = simulation::Shape {
+                    .rect {
+                        .width = 40.F,
+                        .height = 40.F,
+                    },
+                };
+                break;
+            case protocol::ResourceShape::Circle:
+                registry->emplace_or_replace<simulation::ShapeType>(
+                    entity, simulation::ShapeType::SHAPE_CIRCLE);
+                shape = simulation::Shape {
+                    .circle {
+                        .size = 40.F,
+                    },
+                };
+                break;
+            case protocol::ResourceShape::Triangle:
+                registry->emplace_or_replace<simulation::ShapeType>(
+                    entity, simulation::ShapeType::SHAPE_TRIANGLE);
+                shape = simulation::Shape {
+                    .triangle {
+                        .size = 40.F,
+                    },
+                };
+                break;
+            }
             registry->emplace_or_replace<simulation::Shape>(entity, shape);
 
             auto &ressource
@@ -114,8 +134,7 @@ void App::sync_world(
             registry->emplace_or_replace<simulation::PointLight>(entity,
                 simulation::PointLight {
                     .radius = 100.F,
-                    .color
-                    = renderer::Colors::colors[renderer::Colors::COLOR_GREEN],
+                    .color = renderer::Colors::colors[color],
                     .intensity = 1.F,
                     .cast_shadows = true,
                 });

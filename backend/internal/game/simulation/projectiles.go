@@ -6,7 +6,7 @@ import (
 )
 
 func (w *World) spawnProjectile(p *projectileSpawn) {
-	w.byNetworkID[p.id.value] = w.projectiles.NewEntity(&p.id, &p.motion, &p.shot)
+	w.byNetworkID[p.id.value] = w.projectiles.NewEntity(&p.id, &p.motion, &p.shot, &p.color)
 	w.projectileCount++
 }
 
@@ -14,7 +14,7 @@ func (w *World) updateProjectiles() {
 	removals := w.removals[:0]
 	projectiles := w.projectileFilter.Query()
 	for projectiles.Next() {
-		id, motion, p := projectiles.Get()
+		id, motion, p, _ := projectiles.Get()
 		move := box2d.Vec2{X: motion.vx / TickRate, Y: motion.vy / TickRate}
 		var hitShape box2d.ShapeId
 		var hitPoint box2d.Vec2
