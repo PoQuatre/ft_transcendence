@@ -200,6 +200,54 @@ configure_database() {
 	done
 }
 
+enroll_smtp() {
+	[[ -n "${SMTP_USERNAME_FILE:-}" ]] || return 0
+	local username="" password="" status tmp username_file=/dev/null password_file=/dev/null
+	if [[ -f "$SMTP_USERNAME_FILE" ]]; then
+		username_file=$SMTP_USERNAME_FILE
+		username=$(<"$username_file")
+	fi
+	if [[ -f "$SMTP_PASSWORD_FILE" ]]; then
+		password_file=$SMTP_PASSWORD_FILE
+		password=$(<"$password_file")
+	fi
+
+	tmp=$(mktemp)
+	status=$(curl -sS -o "$tmp" -w '%{http_code}' \
+		-H "X-Vault-Token: $VAULT_TOKEN" "$VAULT_ADDR/v1/secret/data/smtp")
+	rm -f "$tmp"
+	if [[ "$status" == 200 ]]; then
+		return 0
+	elif [[ "$status" != 404 ]]; then
+		echo "ERROR: Cannot read SMTP configuration from Vault (HTTP $status)." >&2
+		return 1
+	fi
+
+	if [[ -z "${SMTP_HOST:-}${SMTP_PORT:-}${SMTP_SENDER:-}${SMTP_SECURITY:-}${username}${password}" ]]; then
+		return 0
+	fi
+	if [[ -z "${SMTP_HOST:-}" || -z "${SMTP_PORT:-}" || -z "${SMTP_SENDER:-}" || -z "${SMTP_SECURITY:-}" ]] ||
+		[[ -n "$username" && -z "$password" ]] || [[ -z "$username" && -n "$password" ]]; then
+		echo "ERROR: Incomplete SMTP configuration." >&2
+		return 1
+	fi
+	if [[ ! "$SMTP_PORT" =~ ^[0-9]{1,5}$ ]] || (( 10#$SMTP_PORT < 1 || 10#$SMTP_PORT > 65535 )) ||
+		[[ "$SMTP_SECURITY" != none && "$SMTP_SECURITY" != starttls && "$SMTP_SECURITY" != tls ]] ||
+		[[ "$SMTP_SECURITY" == none && -n "$username" ]]; then
+		echo "ERROR: Invalid SMTP port, security mode, or authentication without TLS." >&2
+		return 1
+	fi
+
+	tmp=$(mktemp)
+	jq -n --arg host "$SMTP_HOST" --arg port "$SMTP_PORT" --arg sender "$SMTP_SENDER" \
+		--arg security "$SMTP_SECURITY" --rawfile username "$username_file" \
+		--rawfile password "$password_file" \
+		'{host:$host, port:$port, sender:$sender, security:$security, username:($username | sub("\n+$"; "")), password:($password | sub("\n+$"; ""))}' >"$tmp"
+	vault kv put secret/smtp - <"$tmp" >/dev/null
+	rm -f "$tmp"
+	echo "Enrolled SMTP configuration in Vault."
+}
+
 register_policies() {
 	local -a prev_policies=("${MANAGED_POLICIES[@]}")
 	local -a registered_policies=()
@@ -432,6 +480,7 @@ main() {
 		init_vault
 		unseal_vault
 		enable_features
+		enroll_smtp
 		register_policies
 		register_roles
 		register_pki_roles

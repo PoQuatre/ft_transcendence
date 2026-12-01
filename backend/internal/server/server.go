@@ -45,6 +45,8 @@ const (
 type config struct {
 	database *bun.DB
 	webrtc   *webrtc.Server
+	mail     *auth.MailConfig
+	mailSet  bool
 }
 
 type keyedLocks struct {
@@ -105,6 +107,10 @@ func WithDatabase(database *bun.DB) Option {
 
 func WithWebRTC(webrtcServer *webrtc.Server) Option {
 	return func(config *config) { config.webrtc = webrtcServer }
+}
+
+func WithMailConfig(mail *auth.MailConfig) Option {
+	return func(config *config) { config.mail, config.mailSet = mail, true }
 }
 
 func newSessionManager(database *bun.DB) (*scs.SessionManager, error) {
@@ -219,6 +225,9 @@ func New(options ...Option) (http.Handler, error) {
 			onLogout = cfg.webrtc.DisconnectAccount
 		}
 		authService := auth.NewService(auth.NewRepository(cfg.database))
+		if cfg.mailSet {
+			authService.SetMailConfig(cfg.mail)
+		}
 		auth.RegisterRoutes(e.Group("/api/auth"), authService, sessionManager, validat, onLogout)
 		matchRepo := matches.NewRepository(cfg.database)
 		matchService := matches.NewService(matchRepo)

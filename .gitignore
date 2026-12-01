@@ -15,6 +15,7 @@ backend/docs/
 .env*.local
 CMakeUserPresets.json
 certs/
+secrets/
 
 # dependencies
 node_modules/

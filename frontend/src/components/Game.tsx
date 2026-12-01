@@ -10,6 +10,7 @@ type GameInstance = {
 type GameFactory = (options: {
   canvas: HTMLCanvasElement;
   locateFile(path: string): string;
+  print?(text: string): void;
   packetBridge: PacketBridge;
   networkState(): number;
 }) => Promise<GameInstance>;
@@ -55,6 +56,7 @@ function GameView(props: { buildId: string }) {
 
       const instance = await createGame({
         canvas,
+        ...(import.meta.env.PROD ? { print: () => {} } : {}),
         packetBridge: network.bridge,
         networkState: () =>
           network.state() === 'connected'

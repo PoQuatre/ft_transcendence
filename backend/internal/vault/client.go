@@ -2,6 +2,7 @@ package vault
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync/atomic"
@@ -28,6 +29,21 @@ func (c *Client) DBCredentials() *database.Credentials {
 
 func (c *Client) DBCredentialsChanged() <-chan struct{} {
 	return c.databaseChanged
+}
+
+func (c *Client) SMTPConfig(ctx context.Context) (map[string]any, error) {
+	secret, err := c.api.Logical().ReadWithContext(ctx, "secret/data/smtp")
+	if err != nil {
+		return nil, fmt.Errorf("read Vault SMTP configuration: %w", err)
+	}
+	if secret == nil {
+		return nil, nil //nolint:nilnil // A missing secret means email is disabled.
+	}
+	data, ok := secret.Data["data"].(map[string]any)
+	if !ok {
+		return nil, errors.New("invalid Vault SMTP secret")
+	}
+	return data, nil
 }
 
 func (c *Client) login(ctx context.Context) (*api.Secret, error) {
