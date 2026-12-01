@@ -7,6 +7,15 @@ import { FriendsPanel } from '~/components/friends/FriendsPanel';
 import { currentUser, getMe, logout } from '~/lib/auth';
 import { paths } from '~/router';
 
+const links = () => [
+  { href: paths(), path: '/', label: 'PLAY' },
+  { href: '/game', path: '/game', label: 'GAME' },
+  { href: '/leaderboard', path: '/leaderboard', label: 'LEADERBOARD' },
+  ...(currentUser()
+    ? [{ href: paths.profile(), path: '/profile', label: 'PROFILE' }]
+    : []),
+];
+
 export const Header: Component = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -23,11 +32,6 @@ export const Header: Component = () => {
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [friendsOpen, setFriendsOpen] = createSignal(false);
   const [menuOpen, setMenuOpen] = createSignal(false);
-  const links = [
-    { href: paths(), path: '/', label: 'PLAY' },
-    { href: '/game', path: '/game', label: 'GAME' },
-    { href: '/leaderboard', path: '/leaderboard', label: 'LEADERBOARD' },
-  ];
 
   // Initialisation et récupération de la session dès le montage client
   onSettled(() => {
@@ -89,7 +93,7 @@ export const Header: Component = () => {
           aria-label="Main"
           class="hidden md:flex items-center space-x-6 font-mono text-xs font-bold tracking-wider uppercase text-text-muted"
         >
-          <For each={links}>
+          <For each={links()}>
             {(link) => (
               <a
                 href={link.href}
@@ -270,7 +274,7 @@ export const Header: Component = () => {
             class="md:hidden absolute left-0 right-0 top-full border-b border-border-subtle/85 bg-surface-1 px-margin py-space-sm font-mono text-xs font-bold tracking-wider uppercase shadow-2xl"
           >
             <ul class="flex flex-col gap-1">
-              <For each={links}>
+              <For each={links()}>
                 {(link) => (
                   <li>
                     <a

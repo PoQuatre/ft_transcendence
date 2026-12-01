@@ -1,6 +1,6 @@
 import { type Component, createSignal, For, onSettled, Show } from 'solid-js';
 
-import { Button, Kbd } from '~/components/ui';
+import { Badge, Button, Kbd } from '~/components/ui';
 import {
   actionUsing,
   ARROW_CONTROLS,
@@ -22,7 +22,43 @@ const ROW_LABEL =
 const actionName = (id: ControlAction) =>
   CONTROL_ACTIONS.find((action) => action.id === id)?.label ?? id;
 
-export const ControlsForm: Component = () => {
+// Le jeu lit encore des touches fixes (W, S, A, D et Shift, voir l'issue
+// #58) : tant qu'il ne lit pas les touches enregistrées, l'onglet COMBAT
+// montre ces touches en lecture seule, avec « coming soon ».
+const GameKeys: Component = () => (
+  <section class="space-y-space-md" aria-labelledby="controls-title">
+    <div class={FIELD_LABEL}>
+      <span id="controls-title">KEY BINDINGS</span>
+      <Badge variant="outline">COMING SOON</Badge>
+    </div>
+    <p class="font-body-sm text-body-sm text-text-secondary">
+      Le jeu utilise pour l'instant ces touches. Tu pourras bientôt les changer
+      ici.
+    </p>
+    <ul class="space-y-space-sm">
+      <For each={CONTROL_ACTIONS}>
+        {(action) => (
+          <li class="flex items-center justify-between gap-space-md">
+            <span class={ROW_LABEL}>{action.label}</span>
+            <span class="inline-flex min-w-32 justify-center">
+              <Kbd>{keyLabel(DEFAULT_CONTROLS[action.id])}</Kbd>
+            </span>
+          </li>
+        )}
+      </For>
+      <li class="flex items-center justify-between gap-space-md">
+        <span class={ROW_LABEL}>Viser</span>
+        <span class="inline-flex min-w-32 justify-center">
+          <Kbd variant="outline">SOURIS</Kbd>
+        </span>
+      </li>
+    </ul>
+  </section>
+);
+
+// Changement de touches, enregistré dans ce navigateur : prêt pour le jour
+// où le jeu lira ces touches.
+const KeyBindingsEditor: Component = () => {
   const [controls, setControls] = createSignal<Controls>({
     ...DEFAULT_CONTROLS,
   });
@@ -179,3 +215,10 @@ export const ControlsForm: Component = () => {
     </section>
   );
 };
+
+// editable : affiche l'éditeur de touches au lieu des touches fixes du jeu.
+export const ControlsForm: Component<{ editable?: boolean }> = (props) => (
+  <Show when={props.editable} fallback={<GameKeys />}>
+    <KeyBindingsEditor />
+  </Show>
+);

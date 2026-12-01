@@ -26,9 +26,9 @@ afterEach(() => {
   localStorage.clear();
 });
 
-describe('<ControlsForm />', () => {
+describe('<ControlsForm editable />', () => {
   test('shows the default keys', async () => {
-    const view = render(() => <ControlsForm />);
+    const view = render(() => <ControlsForm editable />);
 
     expect(
       await view.findByRole('button', { name: 'Avancer : W' }),
@@ -37,7 +37,7 @@ describe('<ControlsForm />', () => {
   });
 
   test('binds an action to the next key pressed', async () => {
-    const view = render(() => <ControlsForm />);
+    const view = render(() => <ControlsForm editable />);
     await view.findByRole('button', { name: 'Avancer : W' });
 
     await rebind(view, { key: 'z', keyCode: 0x5a });
@@ -50,7 +50,7 @@ describe('<ControlsForm />', () => {
   });
 
   test('refuses a key used by another action', async () => {
-    const view = render(() => <ControlsForm />);
+    const view = render(() => <ControlsForm editable />);
     await view.findByRole('button', { name: 'Avancer : W' });
 
     await rebind(view, { key: 's', keyCode: 0x53 });
@@ -63,7 +63,7 @@ describe('<ControlsForm />', () => {
   });
 
   test('rejects a key the game does not handle', async () => {
-    const view = render(() => <ControlsForm />);
+    const view = render(() => <ControlsForm editable />);
     await view.findByRole('button', { name: 'Avancer : W' });
 
     await rebind(view, { key: 'F1', keyCode: 0x70 });
@@ -73,7 +73,7 @@ describe('<ControlsForm />', () => {
   });
 
   test('cancels with Escape', async () => {
-    const view = render(() => <ControlsForm />);
+    const view = render(() => <ControlsForm editable />);
     await view.findByRole('button', { name: 'Avancer : W' });
 
     await rebind(view, { key: 'Escape', keyCode: 0x1b });
@@ -86,7 +86,7 @@ describe('<ControlsForm />', () => {
   });
 
   test('switches to the arrow keys', async () => {
-    const view = render(() => <ControlsForm />);
+    const view = render(() => <ControlsForm editable />);
     await view.findByRole('button', { name: 'Avancer : W' });
 
     fireEvent.click(view.getByRole('button', { name: 'Flèches' }));
@@ -103,7 +103,7 @@ describe('<ControlsForm />', () => {
       STORAGE_KEY,
       JSON.stringify({ ...DEFAULT_CONTROLS, up: 90 }),
     );
-    const view = render(() => <ControlsForm />);
+    const view = render(() => <ControlsForm editable />);
     await view.findByRole('button', { name: 'Avancer : Z' });
 
     fireEvent.click(view.getByRole('button', { name: 'Touches par défaut' }));

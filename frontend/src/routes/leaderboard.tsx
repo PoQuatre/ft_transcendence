@@ -1,7 +1,17 @@
 import { Title } from '@solidjs/meta';
-import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  onCleanup,
+  Show,
+} from 'solid-js';
 
-import { PilotTelemetry } from '~/components/PilotTelemetry';
+import {
+  PilotTelemetry,
+  type PilotTelemetryData,
+} from '~/components/PilotTelemetry';
 import {
   Avatar,
   Badge,
@@ -15,7 +25,15 @@ import {
   TableRow,
 } from '~/components/ui';
 import { ArenaBackground } from '~/layout/ArenaBackground';
+import { type AuthResult, useSessionUser } from '~/lib/auth';
+import { XP_PER_KILL, XP_PER_SHAPE } from '~/lib/level';
 import { paginate, PAGE_SIZES, type PageSize } from '~/lib/pagination';
+import {
+  getLeaderboard,
+  killDeathRatio,
+  type PilotRecord,
+  winRate,
+} from '~/lib/stats';
 import { cn } from '~/lib/utils';
 
 import './leaderboard.css';
@@ -29,57 +47,50 @@ const COLUMN_HEADING_CLASS =
 const SORT_BUTTON_CLASS =
   'cursor-pointer bg-transparent border-0 font-bold h-auto min-h-11 rounded-sm p-0 font-label-data text-label-data text-inherit md:min-h-8 pointer-coarse:min-h-11';
 
-// XP earned per action, following the diep-style progression.
-export const XP_PER_KILL = 5;
-export const XP_PER_SHAPE = 1;
+// Une ligne du classement : les stats du backend (GET /api/leaderboard), avec
+// les ratios calculés une fois pour trier.
+type Pilot = PilotRecord & { name: string; winRate: number; kd: number };
 
-type PilotStats = {
-  name: string;
-  kills: number;
-  shapes: number;
+const toPilot = (stats: PilotRecord): Pilot => ({
+  ...stats,
+  name: stats.username,
+  winRate: winRate(stats) ?? 0,
+  kd: killDeathRatio(stats),
+});
+
+// undefined : classement en cours de chargement.
+type LoadStatus = { ok: true } | Extract<AuthResult, { ok: false }> | undefined;
+
+const LOGGED_OUT: LoadStatus = {
+  ok: false,
+  title: 'Access denied',
+  message: '',
 };
 
-type Pilot = PilotStats & { xp: number };
-
-export const pilotXp = (pilot: Pick<PilotStats, 'kills' | 'shapes'>) =>
-  pilot.kills * XP_PER_KILL + pilot.shapes * XP_PER_SHAPE;
-
-const pilotStats: readonly PilotStats[] = [
-  { name: 'NEOVIM', kills: 4268, shapes: 18420 },
-  { name: 'V3X_PILOT', kills: 3981, shapes: 15230 },
-  { name: 'KAIROS', kills: 3754, shapes: 16980 },
-  { name: 'NULLBYTE', kills: 3412, shapes: 12750 },
-  { name: 'ION_RIDER', kills: 3098, shapes: 14110 },
-  { name: 'CHROMA', kills: 2856, shapes: 11340 },
-  { name: 'GHOSTWIRE', kills: 2604, shapes: 13870 },
-  { name: 'VSCODE', kills: 2317, shapes: 9560 },
-];
-
-const pilots: readonly Pilot[] = pilotStats.map(({ name, kills, shapes }) => ({
-  name,
-  kills,
-  shapes,
-  xp: pilotXp({ kills, shapes }),
-}));
-
-const pilotTelemetry = {
-  name: 'V3X_PILOT',
-  position: 3,
-  xp: 35135,
-  best: 1240,
-  matches: 771,
-  delta: 186,
-  gain: 1,
+const STATUS_MESSAGES: Record<string, string> = {
+  'Access denied': 'Log in to see the leaderboard.',
+  'Module offline': 'The leaderboard is not available on the server yet.',
+  'Uplink lost': 'Could not reach the server, please try again later.',
 };
+
+// Message affiché tant qu'il n'y a pas de pilote à montrer.
+function statusMessage(status: LoadStatus) {
+  if (status === undefined) return 'Loading rankings…';
+  if (!status.ok) {
+    return STATUS_MESSAGES[status.title] ?? 'Could not load the leaderboard.';
+  }
+  return 'No ranking data available yet. Finish a match to enter the rankings.';
+}
 
 const metrics = [
   { key: 'xp', label: 'XP' },
   { key: 'kills', label: 'KILLS' },
   { key: 'shapes', label: 'SHAPES DESTROYED' },
+  { key: 'wins', label: 'WINS' },
+  { key: 'winRate', label: 'WIN RATE' },
+  { key: 'kd', label: 'K/D RATIO' },
 ] as const;
 type Metric = (typeof metrics)[number]['key'];
-// Not tracked by the game server yet.
-const upcomingMetrics = ['K/D RATIO', 'WIN RATE', 'WINS'];
 const modes = [
   { key: 'ffa', label: 'FREE-FOR-ALL', short: 'FFA SOLO', available: true },
   { key: 'squad', label: 'SQUAD 4V4', short: 'SQUAD 4V4', available: false },
@@ -99,16 +110,16 @@ const columns: readonly { label: string; metric?: Metric }[] = [
   { label: 'XP', metric: 'xp' },
   { label: 'KILLS', metric: 'kills' },
   { label: 'SHAPES DESTROYED', metric: 'shapes' },
+  { label: 'WINS', metric: 'wins' },
+  { label: 'WIN RATE', metric: 'winRate' },
+  { label: 'K/D', metric: 'kd' },
 ];
 
 const SOON_BADGE_CLASS =
   'rounded-pill border border-current px-1.5 py-0 text-[0.625rem] leading-4 tracking-widest';
 
 const number = (value: number) => value.toLocaleString('en-US');
-
-function comparePilotNames(a: Pilot, b: Pilot) {
-  return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
-}
+const percent = (value: number) => `${Math.round(value)}%`;
 
 function createLeaderboard() {
   const [search, setSearch] = createSignal('');
@@ -124,12 +135,37 @@ function createLeaderboard() {
   const selectedPeriod = createMemo(() =>
     periods.find((item) => item.key === period())!,
   );
-  const data = createMemo(() => pilots);
-  const leaders = createMemo(() =>
-    data()
-      .toSorted((a, b) => b.xp - a.xp || comparePilotNames(a, b))
-      .slice(0, 3),
+  const session = useSessionUser();
+  const [data, setData] = createSignal<readonly Pilot[]>([]);
+  const [status, setStatus] = createSignal<LoadStatus>();
+
+  const load = async () => {
+    setStatus(undefined);
+    const result = await getLeaderboard();
+    setData(result.ok ? result.players.map(toPilot) : []);
+    setStatus(result.ok ? { ok: true } : result);
+  };
+
+  // Le classement est réservé aux pilotes connectés : on attend la session,
+  // et relire la même session ne recharge rien.
+  createEffect(
+    () => {
+      const me = session();
+      return me === undefined ? undefined : (me?.id ?? '');
+    },
+    (id) => {
+      if (id === undefined) return;
+      if (id) {
+        void load();
+        return;
+      }
+      setData([]);
+      setStatus(LOGGED_OUT);
+    },
   );
+
+  // Le backend envoie les pilotes dans l'ordre officiel : XP, puis kills.
+  const leaders = createMemo(() => data().slice(0, 3));
   const podium = createMemo(() => {
     const top = leaders();
     return top.length === 3 ? [top[1]!, top[0]!, top[2]!] : top;
@@ -137,9 +173,28 @@ function createLeaderboard() {
   const ranked = createMemo(() => {
     const key = metric();
     const direction = descending() ? -1 : 1;
-    return data().toSorted(
-      (a, b) => direction * (a[key] - b[key]) || comparePilotNames(a, b),
-    );
+    // Tri stable : à égalité, l'ordre officiel du classement est gardé.
+    return data().toSorted((a, b) => direction * (a[key] - b[key]));
+  });
+  // Place affichée : le rang officiel (les ex æquo le partagent) quand le
+  // tableau suit le classement, sinon la position dans le tri choisi.
+  const place = (pilot: Pilot) =>
+    metric() === 'xp' && descending()
+      ? pilot.rank
+      : ranked().indexOf(pilot) + 1;
+  // Carte « YOUR PILOT TELEMETRY » : le pilote connecté, non classé tant
+  // qu'il n'a fini aucun match (il n'apparaît pas dans le classement).
+  const telemetry = createMemo((): PilotTelemetryData | undefined => {
+    const me = session();
+    if (!me || !status()?.ok) return undefined;
+    const mine = data().find((pilot) => pilot.userId === me.id);
+    return {
+      name: me.username,
+      position: mine?.rank,
+      xp: mine?.xp ?? 0,
+      best: mine?.bestXp ?? 0,
+      matches: mine?.matches ?? 0,
+    };
   });
   let standingsBody: HTMLTableSectionElement | undefined;
   let animationFrame: number | undefined;
@@ -212,6 +267,9 @@ function createLeaderboard() {
     selectedMode,
     selectedPeriod,
     data,
+    status,
+    telemetry,
+    place,
     leaders,
     podium,
     ranked,
@@ -365,19 +423,6 @@ function RankingFilters(props: { state: LeaderboardState }) {
               </Button>
             )}
           </For>
-          <For each={upcomingMetrics}>
-            {(label) => (
-              <Button
-                variant="filter"
-                size="sm"
-                class="flex-[1_0_28%] md:flex-1 xl:w-[15%] xl:max-w-[184px] xl:flex-none"
-                disabled
-              >
-                {label}
-                <span class={SOON_BADGE_CLASS}>SOON</span>
-              </Button>
-            )}
-          </For>
         </div>
       </Card>
     </>
@@ -511,7 +556,7 @@ function LeaderboardOverview(props: { state: LeaderboardState }) {
             each={props.state.podium()}
             fallback={
               <p class="col-span-full py-8 text-center text-sm leading-7 text-text-muted">
-                No ranking data available yet.
+                {statusMessage(props.state.status())}
               </p>
             }
           >
@@ -524,7 +569,21 @@ function LeaderboardOverview(props: { state: LeaderboardState }) {
           </For>
         </div>
       </Card>
-      <PilotTelemetry telemetry={pilotTelemetry} />
+      <Show
+        when={props.state.telemetry()}
+        fallback={
+          <Card
+            variant="panel"
+            class="arena-telemetry flex items-center justify-center p-space-md text-center md:p-space-lg"
+          >
+            <p class="text-sm leading-7 text-text-muted">
+              {statusMessage(props.state.status())}
+            </p>
+          </Card>
+        }
+      >
+        {(data) => <PilotTelemetry telemetry={data()} />}
+      </Show>
     </div>
   );
 }
@@ -604,18 +663,21 @@ function PilotStandings(props: { state: LeaderboardState }) {
         "
         aria-label="Pilot standings, scroll horizontally for all statistics"
       >
-        <table class="arena-standings-table w-full min-w-[600px] table-fixed border-separate border-spacing-y-2 whitespace-nowrap text-left font-label-data text-label-data">
+        <table class="arena-standings-table w-full min-w-[880px] table-fixed border-separate border-spacing-y-2 whitespace-nowrap text-left font-label-data text-label-data">
           <caption class="sr-only">
             {props.state.selectedMode().label} standings ·{' '}
             {props.state.selectedPeriod().label}. XP is {XP_PER_KILL} per kill
             and {XP_PER_SHAPE} per shape destroyed.
           </caption>
           <colgroup>
-            <col class="w-[10%]" />
-            <col class="w-[30%]" />
+            <col class="w-[8%]" />
             <col class="w-[20%]" />
-            <col class="w-[20%]" />
-            <col class="w-[20%]" />
+            <col class="w-[12%]" />
+            <col class="w-[12%]" />
+            <col class="w-[12%]" />
+            <col class="w-[12%]" />
+            <col class="w-[12%]" />
+            <col class="w-[12%]" />
           </colgroup>
           <thead>
             <tr>
@@ -661,15 +723,16 @@ function PilotStandings(props: { state: LeaderboardState }) {
                 <TableRow
                   data-pilot={pilot.name}
                   class={{
-                    'arena-rank-1': props.state.ranked().indexOf(pilot) === 0,
+                    'arena-rank-1': props.state.place(pilot) === 1,
                   }}
                 >
                   <TableCell>
                     <Show
-                      when={props.state.ranked().indexOf(pilot) === 0}
-                      fallback={String(
-                        props.state.ranked().indexOf(pilot) + 1,
-                      ).padStart(2, '0')}
+                      when={props.state.place(pilot) === 1}
+                      fallback={String(props.state.place(pilot)).padStart(
+                        2,
+                        '0',
+                      )}
                     >
                       <span class="sr-only">Rank 1</span>
                       <svg
@@ -699,6 +762,9 @@ function PilotStandings(props: { state: LeaderboardState }) {
                   </TableCell>
                   <TableCell>{number(pilot.kills)}</TableCell>
                   <TableCell>{number(pilot.shapes)}</TableCell>
+                  <TableCell>{number(pilot.wins)}</TableCell>
+                  <TableCell>{percent(pilot.winRate)}</TableCell>
+                  <TableCell>{pilot.kd.toFixed(2)}</TableCell>
                 </TableRow>
               )}
             </For>
@@ -715,12 +781,7 @@ function PilotStandings(props: { state: LeaderboardState }) {
         <div class="arena-empty text-center p-space-lg text-text-muted block leading-[1.6]">
           <Show
             when={props.state.data().length > 0}
-            fallback={
-              <p>
-                No ranking data available yet. Match statistics will appear when
-                the data source is connected.
-              </p>
-            }
+            fallback={<p>{statusMessage(props.state.status())}</p>}
           >
             <p>No pilots found for “{props.state.search()}”.</p>
             <Button

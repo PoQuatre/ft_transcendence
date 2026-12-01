@@ -14,8 +14,6 @@ test('displays the supplied pilot telemetry and accessible progress', () => {
         xp: 2100,
         best: 220,
         matches: 120,
-        delta: -10,
-        gain: -1,
       }}
     />
   ));
@@ -29,4 +27,21 @@ test('displays the supplied pilot telemetry and accessible progress', () => {
   expect(
     getByRole('progressbar', { name: 'Progress from level 5 to level 6' }),
   ).toHaveAttribute('aria-valuenow', '500');
+});
+
+test('shows an unranked pilot who has not finished a match yet', () => {
+  const { getByText } = render(() => (
+    <PilotTelemetry
+      telemetry={{
+        name: 'NEW_PILOT',
+        position: undefined,
+        xp: 0,
+        best: 0,
+        matches: 0,
+      }}
+    />
+  ));
+
+  expect(getByText('UNRANKED')).toBeInTheDocument();
+  expect(getByText('◇ LEVEL 1')).toBeInTheDocument();
 });

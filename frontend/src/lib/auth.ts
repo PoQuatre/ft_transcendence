@@ -243,7 +243,7 @@ function toError(
   }
 }
 
-import { createRoot, createSignal } from 'solid-js';
+import { createRoot, createSignal, onSettled } from 'solid-js';
 
 // verified : absent tant que le backend ne gère pas la vérification d'email.
 export type AuthUser = {
@@ -256,9 +256,37 @@ export type AuthUser = {
 // 1. Signal d'état global accessible par toute l'application (Header, Lobby, etc.)
 // undefined : session pas encore vérifiée (SSR, ou getMe() en cours).
 // null : vérifiée, personne n'est connecté.
+// Relire le même compte ne notifie rien : sinon chaque erreur d'API, qui
+// relance /api/auth/me, réveillait les effets qui suivent currentUser.
+const sameUser = (
+  a: AuthUser | null | undefined,
+  b: AuthUser | null | undefined,
+) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.id === b.id &&
+    a.username === b.username &&
+    a.email === b.email &&
+    a.verified === b.verified);
+
 export const [currentUser, setCurrentUser] = createRoot(() =>
-  createSignal<AuthUser | null | undefined>(undefined),
+  createSignal<AuthUser | null | undefined>(undefined, { equals: sameUser }),
 );
+
+// currentUser() vu par une page rendue côté serveur. Le serveur ne connaît pas
+// la session (undefined), mais le getMe() du header peut se terminer pendant
+// le chargement du code de la page : à l'hydratation, le client rendrait un
+// autre contenu que le HTML du serveur, qui resterait affiché (« Hydration
+// key miss »). On renvoie donc undefined jusqu'à la fin de l'hydratation,
+// puis la vraie valeur. À appeler dans un composant.
+export function useSessionUser() {
+  const [hydrated, setHydrated] = createSignal(false);
+  onSettled(() => {
+    setHydrated(true);
+  });
+  return () => (hydrated() ? currentUser() : undefined);
+}
 
 type Method = 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 
