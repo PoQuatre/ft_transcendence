@@ -69,6 +69,12 @@ type MatchExport struct {
 	MaxXP              int64     `json:"max_xp"`
 }
 
+type TwoFAData struct {
+	EmailEnabled    bool `json:"email_enabled"`
+	TOTPEnabled     bool `json:"totp_enabled"`
+	WebAuthnEnabled bool `json:"webauth_enabled"`
+}
+
 type DataExport struct {
 	ID                     string          `json:"id" example:"a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"`
 	Username               string          `json:"username" example:"Great_player"`
@@ -79,4 +85,33 @@ type DataExport struct {
 	Messages               []MessageExport `json:"messages"`
 	Matches                []MatchExport   `json:"matches"`
 	Verified               bool            `json:"verified" example:"true"`
+	TwoFA                  TwoFAData       `json:"2fa"`
+}
+
+type LoginResponse struct {
+	Message     string `json:"message" example:"logged in successfully"`
+	Method      string `json:"method,omitempty" example:"email"`
+	Requires2FA bool   `json:"2fa_required" example:"false"`
+}
+
+type TwoFAMailValidateRequest struct {
+	Token string `json:"token" validate:"required" example:"a1b2c3d4-e5f6-7890-abcd-1234567890ab"`
+}
+
+type UpdateEmail2FARequest struct {
+	Password string `json:"password" validate:"required" example:"Y0urP4ssword?"`
+	Enabled  bool   `json:"enabled"  example:"true"`
+}
+
+type TOTPSetupResponse struct {
+	Secret string `json:"secret"`
+	URL    string `json:"url"` // otpauth://totp/... a transformer en QR code au front
+}
+
+type TOTPSetupRequest struct {
+	Password string `json:"password" validate:"required" example:"Y0urP4ssword?"`
+}
+
+type TOTPCodeRequest struct {
+	Code string `json:"code" validate:"required,len=6"`
 }

@@ -42,6 +42,8 @@ type matchPlayer struct {
 
 func Models() []any {
 	return []any{
+		(*auth.User2FA)(nil),
+		(*auth.Email2FAToken)(nil),
 		(*auth.NewMailVerify)(nil),
 		(*auth.APIKey)(nil),
 		(*auth.User)(nil),

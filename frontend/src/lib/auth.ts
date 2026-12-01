@@ -164,6 +164,33 @@ function toError(
         title: 'Email not verified',
         message: 'Vérifie ton email dans les settings pour utiliser les amis.',
       };
+    case 'no pending 2fa login':
+      return {
+        ok: false,
+        title: 'Link expired',
+        message:
+          "Ce lien ne marche que dans le navigateur où tu t'es connecté, pendant 10 minutes. Reconnecte-toi pour en recevoir un nouveau.",
+      };
+    case 'token does not match pending session':
+      return {
+        ok: false,
+        title: 'Wrong link',
+        message:
+          'Ce lien correspond à une autre connexion. Ouvre le dernier mail reçu ou reconnecte-toi.',
+      };
+    case 'email not validated':
+      return {
+        ok: false,
+        title: 'Email not verified',
+        message:
+          "Vérifie ton email avant d'activer la double authentification.",
+      };
+    case 'user does not exist':
+      return {
+        ok: false,
+        title: 'No pending code',
+        message: 'Aucun code en attente : demande-en un nouveau.',
+      };
     case 'invalid or expired token':
     case 'token expired':
       return {
@@ -336,18 +363,109 @@ export async function getMe(): Promise<AuthUser | null> {
   return null;
 }
 
-// 3. Login : synchronise immédiatement currentUser dès la réussite
-export async function login(payload: LoginPayload): Promise<AuthResult> {
-  const result = await post('/api/auth/login', payload);
-  if (result.ok) {
-    // Synchronise immédiatement la session dans l'app
-    await getMe();
+// twoFactor : le mot de passe est bon mais la connexion attend la 2FA
+// (method "email" : un lien de connexion vient d'être envoyé par mail).
+export type LoginResult =
+  | { ok: true; twoFactor?: string }
+  | Extract<AuthResult, { ok: false }>;
+
+// 3. Login : POST /api/auth/login -> 200 { message, 2fa_required, method? }.
+// Sans 2FA, la session est ouverte : on synchronise currentUser tout de suite.
+export async function login(payload: LoginPayload): Promise<LoginResult> {
+  let res: Response;
+  try {
+    res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    return UPLINK_LOST;
   }
+  if (!res.ok) return toError(res.status, await readMessage(res));
+
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    body = undefined;
+  }
+  if (
+    body &&
+    typeof body === 'object' &&
+    '2fa_required' in body &&
+    body['2fa_required'] === true
+  ) {
+    const method =
+      'method' in body && typeof body.method === 'string'
+        ? body.method
+        : 'email';
+    return { ok: true, twoFactor: method };
+  }
+  await getMe();
+  return { ok: true };
+}
+
+// Lien magique de la 2FA par email (/2fa/verify?token=…) :
+// POST /api/auth/2fa/email/verify { token } -> 200 et la session est ouverte,
+// 401 "no pending 2fa login" si le lien est ouvert dans un autre navigateur
+// ou après les 10 minutes de la connexion en attente.
+export async function verifyEmailTwoFactor(token: string): Promise<AuthResult> {
+  const result = await post('/api/auth/2fa/email/verify', { token });
+  if (result.ok) await getMe();
+  return result;
+}
+
+// GET /api/auth/2fa -> 200 { email_enabled, totp_enabled, web_authn }
+// (réservé aux comptes dont l'email est vérifié).
+export async function getEmailTwoFactor(): Promise<
+  { ok: true; enabled: boolean } | Extract<AuthResult, { ok: false }>
+> {
+  const result = await getAuthenticated('/api/auth/2fa');
+  if (!result.ok) return result;
+  const body = result.data;
+  return {
+    ok: true,
+    enabled:
+      !!body &&
+      typeof body === 'object' &&
+      'email_enabled' in body &&
+      body.email_enabled === true,
+  };
+}
+
+const WRONG_PASSWORD: Extract<AuthResult, { ok: false }> = {
+  ok: false,
+  title: 'Wrong password',
+  message: 'Mot de passe incorrect.',
+};
+
+// PATCH /api/auth/2fa/email { password, enabled } -> 200, 400 "email not
+// validated", 400 "invalid email or password" si le mot de passe est faux.
+// Ici seul le mot de passe est saisi : on ne parle pas d'email à l'utilisateur.
+export async function setEmailTwoFactor(
+  enabled: boolean,
+  password: string,
+): Promise<AuthResult> {
+  const reply = await call('PATCH', '/api/auth/2fa/email', {
+    password,
+    enabled,
+  });
+  if (
+    reply?.message === 'invalid email or password' ||
+    reply?.message === 'invalid password'
+  ) {
+    return WRONG_PASSWORD;
+  }
+  const result = toResult(reply);
+  if (result.ok) await getMe();
+  else await refreshSession();
   return result;
 }
 
 // 4. Signup : enchaîne login puis synchronise la session
-export async function signup(payload: SignupPayload): Promise<AuthResult> {
+export async function signup(payload: SignupPayload): Promise<LoginResult> {
   const created = await post('/api/auth/signup', payload);
   if (!created.ok) return created;
   return login({ email: payload.email, password: payload.password });
@@ -365,13 +483,44 @@ export async function logout(): Promise<void> {
   }
 }
 
-// 6. Profil : PATCH /api/auth/me { username?, email? } -> 200 UserResponse,
-// 400 validation, 409 "username already used" / "email already used".
+// 6. Profil : PATCH /api/auth/me { username?, email? } -> 204, 400 validation,
+// 409 "username already used" / "email already used".
 // Resynchronise currentUser dès la réussite.
 export async function updateProfile(
   payload: ProfilePayload,
 ): Promise<AuthResult> {
   const result = await sendAuthenticated('PATCH', '/api/auth/me', payload);
+  if (result.ok) await getMe();
+  return result;
+}
+
+// Changement d'email : PATCH /api/auth/me { email } garde l'adresse actuelle
+// et envoie un code à 6 chiffres, valable 10 minutes, à la nouvelle.
+// pending vaut false si le serveur a remplacé l'adresse tout de suite
+// (backend lancé hors conteneur, sans envoi de mails).
+export type EmailChangeRequest =
+  | { ok: true; pending: boolean }
+  | Extract<AuthResult, { ok: false }>;
+
+export async function requestEmailChange(
+  email: string,
+): Promise<EmailChangeRequest> {
+  const result = await sendAuthenticated('PATCH', '/api/auth/me', { email });
+  if (!result.ok) return result;
+  const user = await getMe();
+  return { ok: true, pending: user?.email !== email };
+}
+
+// POST /api/auth/verify-email/confirm-new-email { code } -> 200 : la nouvelle
+// adresse remplace l'ancienne et compte comme vérifiée. 400 "invalid code",
+// "timeout", "user does not exist" (aucun changement en attente), 409 si
+// l'adresse a été prise entre-temps.
+export async function confirmEmailChange(code: string): Promise<AuthResult> {
+  const result = await sendAuthenticated(
+    'POST',
+    '/api/auth/verify-email/confirm-new-email',
+    { code },
+  );
   if (result.ok) await getMe();
   return result;
 }

@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
+	"github.com/pquerna/otp/totp"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -84,6 +85,9 @@ var deleteMailTemplate string
 //go:embed exportMail.html
 var exportMailTemplate string
 
+//go:embed mail2FALogin.html
+var login2FAMailTemplate string
+
 func createForgotPasswordMail(resetURL string) string {
 	strRep := fmt.Sprintf(passwordMailTemplate, resetURL, resetURL, resetURL)
 	return strRep
@@ -104,6 +108,22 @@ func createExportMail(username string) string {
 	utcTime := time.Now().UTC().Format("02-01-2006 15:04:05")
 	strRep := fmt.Sprintf(exportMailTemplate, username, utcTime)
 	return strRep
+}
+
+func create2FALoginMail(username, twoFAURL string) string {
+	strRep := fmt.Sprintf(login2FAMailTemplate, username, twoFAURL, twoFAURL, twoFAURL)
+	return strRep
+}
+
+func (s *Service) Send2FAEmailLogin(ctx context.Context, user *User, rawToken string) error {
+	url := "https://localhost:8443/2fa/verify?token=" + rawToken
+	mailContent := create2FALoginMail(user.Username, url)
+
+	// remplacer transcendence@transcendence par le vrai mail une fois quon a un mail bien setup
+	if err := SendMail(ctx, user.Email, "transcendence@transcendence.com", "Forgot Password - ft_transcendence", mailContent); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (s *Service) SendExportMail(ctx context.Context, user *User) error {
@@ -280,6 +300,12 @@ func (s *Service) SignUp(ctx context.Context, req SignupRequest) (*UserResponse,
 	if err != nil {
 		return nil, err
 	}
+	_, err = s.repo.CreateUser2FA(ctx, createdUser.ID)
+	if err != nil {
+		// Avoids incomplete user profiles by deleting user upon failure when adding to 2fa table.
+		s.repo.DeleteUser(ctx, createdUser.ID) //nolint:errcheck,gosec
+		return nil, err
+	}
 	return toUserResponse(createdUser), nil
 }
 
@@ -294,9 +320,28 @@ func dummyCompare(password string) {
 	}
 }
 
-func (s *Service) Login(ctx context.Context, req LoginRequest) (
-	*UserResponse, error,
-) {
+func (s *Service) Validate2FALoginMail(ctx context.Context, token string) (uuid.UUID, error) {
+	tok, err := s.repo.GetEmail2FAToken(ctx, hashSecret(token))
+	if err != nil {
+		return uuid.Nil, errors.New("invalid or expired token")
+	}
+	if time.Now().After(tok.ExpiresAt) {
+		err = s.repo.DeleteEmail2FAToken(ctx, tok.ID)
+		if err != nil {
+			return uuid.Nil, errors.New("token expired, failed to delete it")
+		}
+		return uuid.Nil, errors.New("token expired")
+	}
+	return tok.UserID, nil
+}
+
+type LoginResult struct {
+	User        *UserResponse
+	TwoFAMethod string // "email", "totp", "webauthn"
+	Requires2FA bool
+}
+
+func (s *Service) Login(ctx context.Context, req LoginRequest) (*LoginResult, error) {
 	req.Email = strings.TrimSpace(strings.ToLower(req.Email))
 
 	if req.Email == "" || req.Password == "" {
@@ -312,7 +357,46 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (
 		return nil, ErrInvalidCredentials
 	}
 
-	return toUserResponse(user), nil
+	user2fa, err := s.repo.GetUser2FA(ctx, user.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	if user2fa != nil && user2fa.TOTPEnabled {
+		return &LoginResult{
+			TwoFAMethod: "totp",
+			User:        toUserResponse(user),
+			Requires2FA: true,
+		}, nil
+	}
+	if user2fa != nil && user2fa.EmailEnabled {
+		rawToken, err := generateSecret()
+		if err != nil {
+			return nil, err
+		}
+		token := &Email2FAToken{
+			UserID:    user.ID,
+			TokenHash: hashSecret(rawToken),
+		}
+		if _, err := s.repo.CreateEmail2FAToken(ctx, token); err != nil {
+			return nil, err
+		}
+
+		if err := s.Send2FAEmailLogin(ctx, user, rawToken); err != nil {
+			return nil, err
+		}
+
+		return &LoginResult{
+			TwoFAMethod: "email",
+			User:        toUserResponse(user),
+			Requires2FA: true,
+		}, nil
+	}
+
+	return &LoginResult{
+		User:        toUserResponse(user),
+		Requires2FA: false,
+	}, nil
 }
 
 func (s *Service) GetUserByID(ctx context.Context, id uuid.UUID) (*UserResponse, error) {
@@ -353,6 +437,10 @@ func (s *Service) DeleteAccount(ctx context.Context, userID uuid.UUID, password 
 	if err != nil {
 		return err
 	}
+	err = s.repo.DeleteEmail2FATokenByUserID(ctx, userID)
+	if err != nil {
+		return err
+	}
 	err = s.repo.DeletePasswordTokenFromUserID(ctx, userID)
 	if err != nil {
 		return err
@@ -370,6 +458,10 @@ func (s *Service) DeleteAccount(ctx context.Context, userID uuid.UUID, password 
 		return err
 	}
 	err = s.repo.DeleteAPIKey(ctx, userID)
+	if err != nil {
+		return err
+	}
+	err = s.repo.DeleteUser2FA(ctx, userID)
 	if err != nil {
 		return err
 	}
@@ -501,6 +593,10 @@ func (s *Service) GetDataFromUser(ctx context.Context, userID uuid.UUID) (*DataE
 	if err != nil {
 		return nil, err
 	}
+	activated2FAMethods, err := s.repo.GetUser2FA(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
 	err = s.sendExportMail(ctx, user)
 	if err != nil {
 		return nil, err
@@ -515,5 +611,102 @@ func (s *Service) GetDataFromUser(ctx context.Context, userID uuid.UUID) (*DataE
 	userData.FriendRequestsReceived = friendRequestsReceived
 	userData.Messages = friendMessages
 	userData.Matches = matches
+	userData.TwoFA = TwoFAData{
+		EmailEnabled:    activated2FAMethods.EmailEnabled,
+		TOTPEnabled:     activated2FAMethods.TOTPEnabled,
+		WebAuthnEnabled: activated2FAMethods.WebAuthnEnabled,
+	}
 	return userData, nil
+}
+
+func (s *Service) SetEmail2FA(ctx context.Context, userID uuid.UUID, enabled bool, password string) error {
+	if enabled {
+		user, err := s.repo.GetUserByID(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if !user.Verified {
+			return ErrEmailNotValidated
+		}
+		if err = bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)); err != nil {
+			return ErrInvalidCredentials
+		}
+	}
+
+	if err := s.repo.SetEmail2FA(ctx, userID, enabled); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *Service) Get2FAInfos(ctx context.Context, userID uuid.UUID) (*TwoFAData, error) {
+	activated2FAMethods, err := s.repo.GetUser2FA(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	twoFA := &TwoFAData{
+		EmailEnabled:    activated2FAMethods.EmailEnabled,
+		TOTPEnabled:     activated2FAMethods.TOTPEnabled,
+		WebAuthnEnabled: activated2FAMethods.WebAuthnEnabled,
+	}
+	return twoFA, nil
+}
+
+func (s *Service) SetupTOTP(ctx context.Context, password string, userID uuid.UUID) (*TOTPSetupResponse, error) {
+	user, err := s.repo.GetUserByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	if err = bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)); err != nil {
+		return nil, echo.NewHTTPError(http.StatusBadRequest, "invalid password")
+	}
+	key, err := totp.Generate(totp.GenerateOpts{
+		Issuer:      "Transcendence",
+		AccountName: user.Email,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	if err := s.repo.SetTOTPSecret(ctx, userID, key.Secret()); err != nil {
+		return nil, err
+	}
+
+	return &TOTPSetupResponse{
+		Secret: key.Secret(),
+		URL:    key.URL(),
+	}, nil
+}
+
+func (s *Service) ConfirmTOTP(ctx context.Context, userID uuid.UUID, code string) error {
+	cfg, err := s.repo.GetUser2FA(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if cfg.TOTPSecret == "" {
+		return ErrNotFound
+	}
+	if !totp.Validate(code, cfg.TOTPSecret) {
+		return ErrInvalidCredentials
+	}
+	return s.repo.SetTOTPEnabled(ctx, userID, true)
+}
+
+func (s *Service) Validate2FALoginTOTP(ctx context.Context, userID uuid.UUID, code string) error {
+	cfg, err := s.repo.GetUser2FA(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if !cfg.TOTPEnabled || cfg.TOTPSecret == "" {
+		return ErrInvalidCredentials
+	}
+	if !totp.Validate(code, cfg.TOTPSecret) {
+		return ErrInvalidCredentials
+	}
+	return nil
+}
+
+func (s *Service) DisableTOTP(ctx context.Context, userID uuid.UUID) error {
+	return s.repo.SetTOTPEnabled(ctx, userID, false)
 }
