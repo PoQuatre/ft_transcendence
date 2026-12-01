@@ -172,6 +172,7 @@ func TestExportIncludesMatches(t *testing.T) {
 	repo := newMockRepository()
 	id := uuid.New()
 	repo.users["user"] = &User{ID: id, Username: "user"}
+	repo.user2FAs[id] = &User2FA{UserID: id}
 	repo.matches = []MatchExport{{MatchID: uuid.New(), Kills: 2, TotalXP: 10}}
 	service := NewService(repo)
 	service.sendExportMail = func(context.Context, *User) error { return nil }

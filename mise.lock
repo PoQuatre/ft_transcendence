@@ -291,7 +291,6 @@ specifiers = ["4.5.0"]
 version = "1.16.6"
 backend = "aqua:swaggo/swag"
 specifiers = ["1.16.6"]
-unsupported_platforms = ["windows-x64"]
 
 [tools.swag."platforms.linux-arm64"]
 checksum = "sha256:0a2890b2ab31f37da92a45d27b4cc78501bb74720b1df0932d59377527c366e9"
