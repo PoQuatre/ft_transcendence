@@ -233,10 +233,13 @@ void Renderer::init()
     intensity_loc_ = GetShaderLocation(composite_shader_, "bloomIntensity");
     light_map_texture_loc_ = GetShaderLocation(composite_shader_, "lightMap");
     shadow_map_texture_loc_ = GetShaderLocation(light_map_shader_, "shadowMap");
+    initialized_ = true;
 }
 
 Renderer::~Renderer()
 {
+    if (!initialized_)
+        return;
     for (size_t i = 0; i < simulation::TankType::paths.size(); ++i) {
         for (size_t j = 0; j < tank_teams_count; ++j) {
             UnloadTexture(tank_textures_[i][j]);

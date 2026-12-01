@@ -28,6 +28,7 @@ public:
     void update_render_textures();
 
 private:
+    bool initialized_ = false;
     static void draw_progress_bar(glm::vec2 pos, glm::vec2 size,
         Colors::type background, Colors::type foreground, float value,
         float max_value);

@@ -36,8 +36,8 @@ func TestMatchReadsUseConsistentSnapshot(t *testing.T) {
 		history       bool
 	}{
 		{"history after user lookup", "SELECT m.id AS match_id", true},
-		{"history after match lookup", "SELECT p.match_id, p.user_id", true},
-		{"match after match lookup", "SELECT p.user_id, CASE", false},
+		{"history after match lookup", "FROM match_players AS p LEFT JOIN users", true},
+		{"match after match lookup", "FROM match_players AS p LEFT JOIN users", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db := integrationDB(t, "match_snapshot")

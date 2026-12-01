@@ -2,13 +2,6 @@
 
 #include "game/app.hpp"
 
-// Snapshot handling does not need a graphics context.
-namespace game::renderer {
-Renderer::~Renderer() { (void)this; }
-void Renderer::init() { }
-void Renderer::draw(simulation::Simulation & /*unused*/) { }
-}
-
 namespace game::core {
 struct AppTestAccess {
     static void receive(App &app, const protocol::Frame &frame)
