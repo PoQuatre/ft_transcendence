@@ -6,7 +6,7 @@ import { AuthCard } from '~/components/auth/AuthCard';
 import { FIELD_LABEL } from '~/components/settings/form';
 import { Button, Input, Kbd, PasswordInput, Switch } from '~/components/ui';
 import { ArenaBackground } from '~/layout/ArenaBackground';
-import { type AuthResult, login } from '~/lib/auth';
+import { type AuthResult, login, verifyTotpTwoFactor } from '~/lib/auth';
 
 // Affiché au retour de /reset-password (?reset=done).
 const RESET_DONE = {
@@ -21,6 +21,16 @@ const TWO_FACTOR_SENT = {
     "Un lien de connexion vient de t'être envoyé par mail. Ouvre-le dans ce navigateur : il est valable 10 minutes.",
 };
 
+// Compte protégé par une application d'authentification (TOTP) : le backend
+// attend le code à 6 chiffres qu'elle affiche.
+const TOTP_REQUIRED = {
+  title: 'Authenticator code',
+  message:
+    "Ouvre ton application d'authentification et entre le code à 6 chiffres de Transcendence. Tu as 10 minutes.",
+};
+
+const CODE_RE = /^\d{6}$/;
+
 export default function Login() {
   const navigate = useNavigate();
   const [search] = useSearchParams<{ reset: string }>();
@@ -28,7 +38,14 @@ export default function Login() {
   const [pending, setPending] = createSignal(false);
   const [emailValue, setEmailValue] = createSignal('');
   const [staySignedIn, setStaySignedIn] = createSignal(false);
-  const [twoFactor, setTwoFactor] = createSignal(false);
+  // Méthode de 2FA demandée par le backend ("email", "totp"), ou undefined
+  // tant que le mot de passe n'est pas validé.
+  const [twoFactor, setTwoFactor] = createSignal<string>();
+
+  const backToLogin = () => {
+    setTwoFactor(undefined);
+    setError(undefined);
+  };
 
   const submit = async (form: HTMLFormElement) => {
     const data = new FormData(form);
@@ -56,12 +73,32 @@ export default function Login() {
     setPending(false);
 
     if (result.ok && result.twoFactor) {
-      setTwoFactor(true);
+      setTwoFactor(result.twoFactor);
     } else if (result.ok) {
       navigate('/');
     } else {
       setError(result);
     }
+  };
+
+  const verifyCode = async (form: HTMLFormElement) => {
+    const code = ((new FormData(form).get('code') as string) ?? '').trim();
+    if (!CODE_RE.test(code)) {
+      setError({
+        ok: false,
+        title: 'Invalid code',
+        message: 'Le code contient exactement 6 chiffres.',
+      });
+      return;
+    }
+
+    setPending(true);
+    setError(undefined);
+    const result = await verifyTotpTwoFactor(code);
+    setPending(false);
+
+    if (result.ok) navigate('/');
+    else setError(result);
   };
 
   return (
@@ -72,36 +109,88 @@ export default function Login() {
         mode="login"
         error={error()}
         notice={
-          twoFactor()
-            ? TWO_FACTOR_SENT
-            : search.reset === 'done'
-              ? RESET_DONE
-              : undefined
+          twoFactor() === 'totp'
+            ? TOTP_REQUIRED
+            : twoFactor()
+              ? TWO_FACTOR_SENT
+              : search.reset === 'done'
+                ? RESET_DONE
+                : undefined
         }
       >
         <Show
           when={!twoFactor()}
           fallback={
-            <div class="mt-space-lg space-y-space-md text-center">
-              <span
-                class="material-symbols-outlined text-5xl text-accent-primary text-glow-cyan"
-                aria-hidden="true"
+            <Show
+              when={twoFactor() === 'totp'}
+              fallback={
+                <div class="mt-space-lg space-y-space-md text-center">
+                  <span
+                    class="material-symbols-outlined text-5xl text-accent-primary text-glow-cyan"
+                    aria-hidden="true"
+                  >
+                    mark_email_unread
+                  </span>
+                  <p class="font-body-sm text-body-sm text-text-secondary">
+                    Pas reçu ? Vérifie tes spams, ou reconnecte-toi pour
+                    recevoir un nouveau lien.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    class="w-full"
+                    onClick={backToLogin}
+                  >
+                    ← Retour à la connexion
+                  </Button>
+                </div>
+              }
+            >
+              {/* novalidate : le format du code est vérifié dans verifyCode */}
+              <form
+                novalidate
+                class="mt-space-lg space-y-space-md"
+                aria-label="Authenticator code"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void verifyCode(event.currentTarget);
+                }}
               >
-                mark_email_unread
-              </span>
-              <p class="font-body-sm text-body-sm text-text-secondary">
-                Pas reçu ? Vérifie tes spams, ou reconnecte-toi pour recevoir un
-                nouveau lien.
-              </p>
-              <Button
-                type="button"
-                variant="outline"
-                class="w-full"
-                onClick={() => setTwoFactor(false)}
-              >
-                ← Retour à la connexion
-              </Button>
-            </div>
+                <label class="block" for="totp-code">
+                  <span class={FIELD_LABEL}>
+                    CODE D'AUTHENTIFICATION
+                    <span class="font-label-data text-label-data text-text-muted">
+                      6 CHIFFRES
+                    </span>
+                  </span>
+                  <Input
+                    id="totp-code"
+                    name="code"
+                    inputmode="numeric"
+                    autocomplete="one-time-code"
+                    maxlength={6}
+                    placeholder="123456"
+                  />
+                </label>
+                <Button
+                  type="submit"
+                  size="lg"
+                  class="w-full tracking-[0.1em]"
+                  disabled={pending()}
+                >
+                  {pending() ? 'Vérification…' : '◎ Verify code'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  class="w-full"
+                  disabled={pending()}
+                  onClick={backToLogin}
+                >
+                  ← Retour à la connexion
+                </Button>
+              </form>
+            </Show>
           }
         >
           {/* novalidate empêche l'infobulle invisible du navigateur */}

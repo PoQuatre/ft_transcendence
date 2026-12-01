@@ -191,6 +191,20 @@ function toError(
         title: 'No pending code',
         message: 'Aucun code en attente : demande-en un nouveau.',
       };
+    case 'no pending 2fa session':
+    case 'invalid pending 2fa session':
+      return {
+        ok: false,
+        title: 'Login expired',
+        message:
+          'La connexion en attente a expiré (10 minutes) ou a été ouverte dans un autre navigateur. Reconnecte-toi.',
+      };
+    case 'code must be 6 digits':
+      return {
+        ok: false,
+        title: 'Invalid code',
+        message: 'Le code contient exactement 6 chiffres.',
+      };
     case 'invalid or expired token':
     case 'token expired':
       return {
@@ -364,7 +378,8 @@ export async function getMe(): Promise<AuthUser | null> {
 }
 
 // twoFactor : le mot de passe est bon mais la connexion attend la 2FA
-// (method "email" : un lien de connexion vient d'être envoyé par mail).
+// (method "email" : un lien de connexion vient d'être envoyé par mail ;
+// "totp" : le code de l'application d'authentification est demandé).
 export type LoginResult =
   | { ok: true; twoFactor?: string }
   | Extract<AuthResult, { ok: false }>;
@@ -417,22 +432,23 @@ export async function verifyEmailTwoFactor(token: string): Promise<AuthResult> {
   return result;
 }
 
-// GET /api/auth/2fa -> 200 { email_enabled, totp_enabled, web_authn }
-// (réservé aux comptes dont l'email est vérifié).
-export async function getEmailTwoFactor(): Promise<
-  { ok: true; enabled: boolean } | Extract<AuthResult, { ok: false }>
-> {
-  const result = await getAuthenticated('/api/auth/2fa');
-  if (!result.ok) return result;
-  const body = result.data;
-  return {
-    ok: true,
-    enabled:
-      !!body &&
-      typeof body === 'object' &&
-      'email_enabled' in body &&
-      body.email_enabled === true,
-  };
+const WRONG_TOTP_CODE: Extract<AuthResult, { ok: false }> = {
+  ok: false,
+  title: 'Invalid code',
+  message:
+    "Code incorrect : entre celui que ton application d'authentification affiche en ce moment.",
+};
+
+// Connexion avec la 2FA TOTP : POST /api/auth/2fa/totp/verify { code } -> 200
+// et la session est ouverte. Un code faux répond 400 "invalid email or
+// password" (même erreur que le login), traduite ici en code incorrect.
+// 401 "no pending 2fa session" après les 10 minutes de la connexion en attente.
+export async function verifyTotpTwoFactor(code: string): Promise<AuthResult> {
+  const reply = await call('POST', '/api/auth/2fa/totp/verify', { code });
+  if (reply?.message === 'invalid email or password') return WRONG_TOTP_CODE;
+  const result = toResult(reply);
+  if (result.ok) await getMe();
+  return result;
 }
 
 const WRONG_PASSWORD: Extract<AuthResult, { ok: false }> = {
@@ -440,6 +456,99 @@ const WRONG_PASSWORD: Extract<AuthResult, { ok: false }> = {
   title: 'Wrong password',
   message: 'Mot de passe incorrect.',
 };
+
+// GET /api/auth/2fa -> 200 { email_enabled, totp_enabled, web_authn }
+// (réservé aux comptes dont l'email est vérifié).
+export type TwoFactorState = { email: boolean; totp: boolean };
+
+export async function getTwoFactor(): Promise<
+  ({ ok: true } & TwoFactorState) | Extract<AuthResult, { ok: false }>
+> {
+  const result = await getAuthenticated('/api/auth/2fa');
+  if (!result.ok) return result;
+  const body = result.data;
+  const isOn = (key: string) =>
+    !!body &&
+    typeof body === 'object' &&
+    (body as Record<string, unknown>)[key] === true;
+  return { ok: true, email: isOn('email_enabled'), totp: isOn('totp_enabled') };
+}
+
+// Secret TOTP en attente de confirmation. url (otpauth://…) devient le QR
+// code ; secret sert à la saisie manuelle dans l'application.
+export type TotpSecret = { secret: string; url: string };
+
+// Activation TOTP, étape 1 : POST /api/auth/2fa/totp/setup { password } ->
+// 200 { secret, url }. Le backend vérifie le mot de passe (400 "invalid
+// password") puis enregistre un nouveau secret, encore inactif.
+export async function setupTotp(
+  password: string,
+): Promise<({ ok: true } & TotpSecret) | Extract<AuthResult, { ok: false }>> {
+  let res: Response;
+  try {
+    res = await fetch('/api/auth/2fa/totp/setup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ password }),
+    });
+  } catch {
+    return UPLINK_LOST;
+  }
+  if (!res.ok) {
+    const message = await readMessage(res);
+    // Même message que la 2FA email, pas « mot de passe actuel ».
+    if (message === 'invalid password') return WRONG_PASSWORD;
+    await refreshSession();
+    return toError(res.status, message);
+  }
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    body = undefined;
+  }
+  if (
+    body &&
+    typeof body === 'object' &&
+    'secret' in body &&
+    typeof body.secret === 'string' &&
+    'url' in body &&
+    typeof body.url === 'string'
+  ) {
+    return { ok: true, secret: body.secret, url: body.url };
+  }
+  return {
+    ok: false,
+    title: 'Uplink lost',
+    message: 'Réponse inattendue du serveur, réessaie.',
+  };
+}
+
+const NO_TOTP_SETUP: Extract<AuthResult, { ok: false }> = {
+  ok: false,
+  title: 'Setup expired',
+  message: "Aucun QR code en attente : relance l'activation.",
+};
+
+// Activation TOTP, étape 2 : POST /api/auth/2fa/totp/confirm { code } -> 200,
+// la connexion demandera désormais le code. Code faux : 400 "invalid email or
+// password" ; 404 "user not found" si aucun secret n'attend de confirmation.
+export async function confirmTotp(code: string): Promise<AuthResult> {
+  const reply = await call('POST', '/api/auth/2fa/totp/confirm', { code });
+  if (reply?.message === 'invalid email or password') return WRONG_TOTP_CODE;
+  if (reply?.message === 'user not found') return NO_TOTP_SETUP;
+  const result = toResult(reply);
+  if (!result.ok) await refreshSession();
+  return result;
+}
+
+// DELETE /api/auth/2fa/totp -> 200 : le secret est effacé et la connexion ne
+// demande plus le code de l'application.
+export async function disableTotp(): Promise<AuthResult> {
+  const result = await requestAuthenticated('DELETE', '/api/auth/2fa/totp');
+  return result.ok ? { ok: true } : result;
+}
 
 // PATCH /api/auth/2fa/email { password, enabled } -> 200, 400 "email not
 // validated", 400 "invalid email or password" si le mot de passe est faux.
