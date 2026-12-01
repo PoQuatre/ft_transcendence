@@ -75,5 +75,6 @@ ENV POLICIES_DIR=/etc/vault/policies
 
 COPY bootstrap.sh /usr/local/bin/bootstrap.sh
 COPY policies /etc/vault/policies
+COPY bootstrap-prod.sh /usr/local/bin/bootstrap-prod.sh
 
-ENTRYPOINT ["bash", "/usr/local/bin/bootstrap.sh"]
+ENTRYPOINT ["sh", "/usr/local/bin/bootstrap-prod.sh"]

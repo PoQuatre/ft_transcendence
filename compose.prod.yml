@@ -1,4 +1,19 @@
 services:
+  vault-bootstrap:
+    user: "0:0"
+    secrets:
+      - smtp_username
+      - smtp_password
+    tmpfs:
+      - /run/smtp-secrets
+    environment:
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_SENDER: ${SMTP_SENDER:-}
+      SMTP_SECURITY: ${SMTP_SECURITY:-}
+      SMTP_USERNAME_FILE: /run/smtp-secrets/smtp_username
+      SMTP_PASSWORD_FILE: /run/smtp-secrets/smtp_password
+
   migrate:
     restart: "no"
     build:
@@ -37,6 +52,19 @@ services:
         game: ./game
 
   backend:
+    environment:
+      SMTP_FROM_VAULT: "true"
     depends_on:
       migrate:
         condition: service_completed_successfully
+    networks:
+      backend-egress:
+
+networks:
+  backend-egress:
+
+secrets:
+  smtp_username:
+    file: ./secrets/smtp_username
+  smtp_password:
+    file: ./secrets/smtp_password

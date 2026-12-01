@@ -177,6 +177,7 @@ format-fix-sql:
 
 .PHONY: start
 start: certs env
+	@umask 077; mkdir -p secrets; touch secrets/smtp_username secrets/smtp_password
 	EXTERNAL_IP=$$(ip -4 -o addr show | awk '{print $$4}' | cut -d/ -f1 | paste -sd, -) \
 		$(COMPOSE) -f compose.yml -f compose.prod.yml up --build --force-recreate -d
 
