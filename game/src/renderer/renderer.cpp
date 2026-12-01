@@ -6,7 +6,7 @@
 /*   By: mle-flem <mle-flem@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/10 21:41:30 by mle-flem          #+#    #+#             */
-/*   Updated: 2026/11/18 05:54:18 by uanglade         ###   ########.fr       */
+/*   Updated: 2026/12/01 04:06:31 by uanglade         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -25,6 +25,7 @@
 
 #include "game/camera.hpp"
 #include "game/colors.hpp"
+#include "game/platform.hpp"
 #include "game/simulation.hpp"
 
 namespace {
@@ -529,8 +530,11 @@ void Renderer::render_scene(simulation::Simulation &sim)
     const Vector2 mouse_screen = GetMousePosition();
     const Vector2 mouse_world_raylib
         = GetScreenToWorld2D(mouse_screen, camera_);
-    DrawTexture(crosshair_, mouse_world_raylib.x - (crosshair_.width / 2.F),
-        mouse_world_raylib.y - (crosshair_.height / 2.F), WHITE);
+    int touch_count = GetTouchPointCount();
+    if (touch_count == 0) {
+        DrawTexture(crosshair_, mouse_world_raylib.x - (crosshair_.width / 2.F),
+            mouse_world_raylib.y - (crosshair_.height / 2.F), WHITE);
+    }
 
     EndMode2D();
     EndTextureMode();

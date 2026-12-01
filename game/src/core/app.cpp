@@ -6,7 +6,7 @@
 /*   By: mle-flem <mle-flem@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/10 21:50:46 by mle-flem          #+#    #+#             */
-/*   Updated: 2026/11/18 05:58:14 by uanglade         ###   ########.fr       */
+/*   Updated: 2026/12/01 04:08:58 by uanglade         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -175,21 +175,36 @@ void App::send_input()
         return;
 
     const auto &state = platform_.get_input();
-    const int x = static_cast<int>(state.keys[platform::Keys::KEY_D])
+    float x = static_cast<int>(state.keys[platform::Keys::KEY_D])
         - static_cast<int>(state.keys[platform::Keys::KEY_A]);
-    const int y = static_cast<int>(state.keys[platform::Keys::KEY_S])
+    float y = static_cast<int>(state.keys[platform::Keys::KEY_S])
         - static_cast<int>(state.keys[platform::Keys::KEY_W]);
 
     const float dx = state.mouse_pos.x - (platform::Platform::width() / 2.F);
     const float dy = state.mouse_pos.y - (platform::Platform::height() / 2.F);
     float angle = std::atan2(dy, dx);
+
+    if (state.is_touchpad) {
+        x = state.touch_angle_pos.x;
+        y = state.touch_angle_pos.y;
+        angle = std::atan2(state.touch_angle_aim.y, state.touch_angle_aim.x);
+    }
+
     if (angle < 0)
         angle += 2.F * std::numbers::pi_v<float>;
-    const auto aim = static_cast<std::uint16_t>(
+
+    auto aim = static_cast<std::uint16_t>(
         angle * (65536.F / (2.F * std::numbers::pi_v<float>)));
 
-    const auto buttons = (state.keys[platform::Keys::MOUSE_BUTTON_LEFT] ? 1 : 0)
+    auto buttons = (state.keys[platform::Keys::MOUSE_BUTTON_LEFT] ? 1 : 0)
         | (state.keys[platform::Keys::KEY_LEFT_SHIFT] ? 2 : 0);
+    if (state.is_touchpad && !state.touch_fire) {
+        buttons = 0;
+    }
+    if (state.is_touchpad && state.touch_fire) {
+        buttons = 1;
+    }
+
     const std::vector<protocol::InputFrame> frames {
         protocol::InputFrame(static_cast<std::int8_t>(x * 127),
             static_cast<std::int8_t>(y * 127), aim,
@@ -315,7 +330,7 @@ void App::iterate()
         input_elapsed_ = 0;
         send_input();
     }
-    // simulation_.update(delta_seconds);
+    simulation_.update(delta_seconds);
 #else
     update_player();
     simulation_.update(delta_seconds);

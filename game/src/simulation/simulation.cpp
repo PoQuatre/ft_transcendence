@@ -6,7 +6,7 @@
 /*   By: mle-flem <mle-flem@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/10 21:49:41 by mle-flem          #+#    #+#             */
-/*   Updated: 2026/11/10 12:55:23 by uanglade         ###   ########.fr       */
+/*   Updated: 2026/11/30 23:02:16 by uanglade         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -29,8 +29,8 @@ Simulation::Simulation() = default;
 void Simulation::update_physics(float delta_seconds)
 {
     // const int simulation_steps = 10;
-    const auto &view = registry_.view<Transform, ShapeType, Shape>();
-    for (auto [entity, transform, shape_type, shape] : view.each()) {
+    const auto &view = registry_.view<Transform>();
+    for (auto [entity, transform] : view.each()) {
 
         transform.vel += transform.acc * delta_seconds;
 
