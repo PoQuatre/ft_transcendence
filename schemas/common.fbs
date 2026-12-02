@@ -43,4 +43,6 @@ table EntityState {
   resource_shape: ResourceShape;
   color: Color;
   name: string;
+  speed: uint16;
+  damage: uint16;
 }

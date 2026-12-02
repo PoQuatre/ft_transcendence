@@ -16,7 +16,7 @@ func (w *World) AppendStates(dst []State) []State {
 		}
 		pos, vel := body.body.GetPosition(), body.body.GetLinearVelocity()
 		name := w.Names[id.value]
-		dst = append(dst, State{ID: id.value, X: pos.X, Y: pos.Y, VX: vel.X, VY: vel.Y, Aim: input.processedAim, LastInput: input.processedID, Kind: TankKind, Health: hp.current, Color: *c, Name: name})
+		dst = append(dst, State{ID: id.value, X: pos.X, Y: pos.Y, VX: vel.X, VY: vel.Y, Aim: input.processedAim, LastInput: input.processedID, Kind: TankKind, Health: uint16(hp.current), Color: *c, Name: name})
 	}
 	resources := w.resourceFilter.Query()
 	for resources.Next() {
@@ -25,7 +25,7 @@ func (w *World) AppendStates(dst []State) []State {
 			continue
 		}
 		pos, vel := body.body.GetPosition(), body.body.GetLinearVelocity()
-		dst = append(dst, State{ID: id.value, X: pos.X, Y: pos.Y, VX: vel.X, VY: vel.Y, Kind: ResourceKind, Health: hp.current, Rotation: body.body.GetRotation().Angle(), RessourceKind: r.kind, Color: *c})
+		dst = append(dst, State{ID: id.value, X: pos.X, Y: pos.Y, VX: vel.X, VY: vel.Y, Kind: ResourceKind, Health: uint16(hp.current), Rotation: body.body.GetRotation().Angle(), RessourceKind: r.kind, Color: *c})
 	}
 	projectiles := w.projectileFilter.Query()
 	for projectiles.Next() {

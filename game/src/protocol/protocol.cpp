@@ -6,7 +6,7 @@
 /*   By: mle-flem <mle-flem@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/10/30 23:56:33 by mle-flem          #+#    #+#             */
-/*   Updated: 2026/11/04 22:23:08 by uanglade         ###   ########.fr       */
+/*   Updated: 2026/12/02 02:15:35 by uanglade         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -37,10 +37,7 @@ inline bool validate_entity(const game::protocol::EntityState *entity)
         && (entity->kind() == game::protocol::EntityKind::Tank
             || entity->kind() == game::protocol::EntityKind::Projectile
             || entity->kind() == game::protocol::EntityKind::Resource)
-        && entity->position() != nullptr && entity->velocity() != nullptr
-        && (entity->kind() != game::protocol::EntityKind::Resource
-            || entity->resource_shape()
-                <= game::protocol::ResourceShape::Square);
+        && entity->position() != nullptr && entity->velocity() != nullptr;
 }
 
 inline bool validate_event_payload(

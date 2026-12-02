@@ -6,7 +6,7 @@
 /*   By: uanglade </var/spool/mail/uanglade>        +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/10/04 14:29:13 by uanglade          #+#    #+#             */
-/*   Updated: 2026/12/01 07:58:25 by uanglade         ###   ########.fr       */
+/*   Updated: 2026/12/02 04:39:10 by uanglade         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -176,6 +176,8 @@ struct Tank {
     float size;
     glm::vec2 dir;
     TankType::type type;
+    uint16_t damage;
+    uint16_t speed;
 };
 
 enum State : uint8_t {

@@ -45,6 +45,8 @@ func (w *World) updateProjectiles() {
 func (w *World) applyProjectileHit(target ecs.Entity, point box2d.Vec2, motion *projectileMotion, owner uint32) {
 	if w.resources.HasAll(target) {
 		w.bodies.Get(target).body.ApplyLinearImpulse(box2d.Vec2{X: motion.vx * 0.5, Y: motion.vy * 0.5}, point, 1)
+		_, _, _, res, _ := w.resources.Get(target)
+		res.lastHit = w.byNetworkID[owner]
 	}
 	w.damageEntity(target, owner)
 }

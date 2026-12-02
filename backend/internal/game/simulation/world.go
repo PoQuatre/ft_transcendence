@@ -54,6 +54,8 @@ type State struct {
 	RessourceKind RessourceKind
 	Color         Color
 	Name          string
+	Speed         uint16
+	Damage        uint16
 }
 
 type Stats struct {
@@ -75,6 +77,7 @@ type World struct {
 	movements        *ecs.Map1[movement]
 	resourceData     *ecs.Map1[resource]
 	colors           *ecs.Map1[Color]
+	weapons          *ecs.Map1[weapon]
 	movementFilter   *ecs.Filter3[rigidBody, playerInput, movement]
 	weaponFilter     *ecs.Filter5[networkID, rigidBody, playerInput, weapon, Color]
 	playerFilter     *ecs.Filter5[networkID, rigidBody, health, playerInput, Color]
@@ -121,6 +124,7 @@ func newWorld(rng *rand.Rand) *World {
 		healths:          ecs.NewMap1[health](e),
 		inputs:           ecs.NewMap1[playerInput](e),
 		movements:        ecs.NewMap1[movement](e),
+		weapons:          ecs.NewMap1[weapon](e),
 		resourceData:     ecs.NewMap1[resource](e),
 		movementFilter:   ecs.NewFilter3[rigidBody, playerInput, movement](e),
 		weaponFilter:     ecs.NewFilter5[networkID, rigidBody, playerInput, weapon, Color](e),
@@ -144,9 +148,10 @@ func newWorld(rng *rand.Rand) *World {
 		shapeDef := box2d.DefaultShapeDef()
 		body.CreatePolygonShape(shapeDef, shape)
 	}
-	for _, cell := range w.rng.Perm(100) {
-		x := float32(cell%10*9-40) + w.rng.Float32()*4 - 2
-		y := float32(cell/10*9-40) + w.rng.Float32()*4 - 2
+
+	for range 30 {
+		x := (w.rng.Float32() - 0.5) * 80
+		y := (w.rng.Float32() - 0.5) * 80
 		if x > -14 && x < 14 && y > -5 && y < 5 {
 			continue
 		}
@@ -161,22 +166,72 @@ func newWorld(rng *rand.Rand) *World {
 		shapeDef := box2d.DefaultShapeDef()
 		shapeDef.Density *= 3
 		shapeDef.Material.Restitution = 0.4
-		square := w.nextID%2 == 0
 		resKind := RessourceKind(w.rng.IntN(2))
+		size := float32(1.0)
 		var shapeID box2d.Shape
-		if square {
-			shape := box2d.MakeBox(1, 1)
+		switch resKind {
+		case RessourceSquare:
+			shape := box2d.MakeBox(size, size)
 			shapeID = body.CreatePolygonShape(shapeDef, shape)
-		} else {
-			shape := box2d.Circle{Radius: 1}
+			break
+		case RessourceCircle:
+			shape := box2d.Circle{Radius: size}
 			shapeID = body.CreateCircleShape(shapeDef, shape)
-		}
-		color := ColorAmber
-		entity := w.resources.NewEntity(&networkID{w.nextID}, &rigidBody{body, shapeID}, &health{100}, &resource{kind: resKind}, &color)
-		w.byNetworkID[w.nextID], w.shapes[shapeID.Id] = entity, entity
-		if w.nextID == 20 {
+			break
+		case RessourceTriangle:
+			var vertices [8]box2d.Vec2
+			side := size
+			height := (side * float32(math.Sqrt(3.0))) / 2.0
+
+			vertices[0] = box2d.Vec2{
+				X: -side / 2.0,
+				Y: -height / 3.0,
+			}
+
+			vertices[1] = box2d.Vec2{
+				X: side / 2.0,
+				Y: -height / 3.0,
+			}
+			vertices[2] = box2d.Vec2{
+				X: 0.0,
+				Y: (2.0 * height) / 3.0,
+			}
+
+			shape := box2d.MakePolygon(box2d.Hull{Points: [8]box2d.Vec2(vertices[:]), Count: 3}, size)
+			shapeID = body.CreatePolygonShape(shapeDef, shape)
 			break
 		}
+		var res resource
+		color := ColorAmber
+
+		res.kind = resKind
+		upgradeKind := w.rng.IntN(10)
+		switch upgradeKind {
+		case 0:
+			color = ColorRed
+			res.damagePlus = 2.0
+			res.healthPlus = 0
+			res.speedPlus = 0
+		case 1, 3:
+			color = ColorGreen
+			res.damagePlus = 0
+			res.healthPlus = 20.0
+			res.speedPlus = 0
+		case 2:
+			color = ColorBlue
+			res.damagePlus = 0
+			res.healthPlus = 0
+			res.speedPlus = 1.0
+
+		default:
+			color = ColorAmber
+			res.damagePlus = 0
+			res.healthPlus = 0
+			res.speedPlus = 0
+		}
+
+		entity := w.resources.NewEntity(&networkID{w.nextID}, &rigidBody{body, shapeID}, &health{100}, &res, &color)
+		w.byNetworkID[w.nextID], w.shapes[shapeID.Id] = entity, entity
 	}
 	return w
 }
@@ -204,7 +259,7 @@ func (w *World) AddPlayer() uint32 {
 	body.Disable()
 	w.spawnPlayer(body, box2d.Vec2{})
 	color := Color(w.rng.IntN(4))
-	entity := w.players.NewEntity(&networkID{w.nextID}, &rigidBody{body, shapeID}, &health{100}, &playerInput{}, &movement{}, &weapon{}, &color)
+	entity := w.players.NewEntity(&networkID{w.nextID}, &rigidBody{body, shapeID}, &health{100}, &playerInput{}, &movement{speed: 10.0}, &weapon{damage: 20.0}, &color)
 	w.byNetworkID[w.nextID], w.shapes[shapeID.Id] = entity, entity
 	w.stats[w.nextID] = &Stats{}
 	return w.nextID

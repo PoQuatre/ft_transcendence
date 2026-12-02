@@ -6,7 +6,7 @@
 /*   By: mle-flem <mle-flem@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/10 21:50:46 by mle-flem          #+#    #+#             */
-/*   Updated: 2026/12/01 20:33:01 by uanglade         ###   ########.fr       */
+/*   Updated: 2026/12/02 04:48:44 by uanglade         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -59,6 +59,7 @@ void App::sync_world(
             const auto *name = state->id() == delta->local_entity_id()
                 ? "You"
                 : reinterpret_cast<const char *>(state->name()->Data());
+            SPDLOG_INFO("SPeed {}", state->speed());
             registry
                 ->get_or_emplace<simulation::Tank>(entity,
                     simulation::Tank {
@@ -66,6 +67,8 @@ void App::sync_world(
                         .size = 20,
                         .dir = { -1, 0 },
                         .type = simulation::TankType::TANK_BASIC,
+                        .damage = state->damage(),
+                        .speed = state->speed(),
                     })
                 .dir = { -std::cos(angle), -std::sin(angle) };
             registry
@@ -87,7 +90,8 @@ void App::sync_world(
             transform.rotation = state->rotation()
                 * (2.F * std::numbers::pi_v<float> / 65536.F);
             simulation::Shape shape;
-            switch (state->resource_shape()) {
+            auto shape_type = state->resource_shape();
+            switch (shape_type) {
             case protocol::ResourceShape::Square:
                 registry->emplace_or_replace<simulation::ShapeType>(
                     entity, simulation::ShapeType::SHAPE_RECT);
@@ -112,7 +116,7 @@ void App::sync_world(
                     entity, simulation::ShapeType::SHAPE_TRIANGLE);
                 shape = simulation::Shape {
                     .triangle {
-                        .size = 40.F,
+                        .size = 100.F,
                     },
                 };
                 break;

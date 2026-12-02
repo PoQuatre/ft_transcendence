@@ -177,18 +177,24 @@ func snapshot(tick uint32, p *player, states []simulation.State, lobby *lobby) [
 			rotation += 2 * math.Pi
 		}
 		wire.EntityStateAddRotation(b, uint16(uint32(math.Round(rotation*65536/(2*math.Pi)))&0xffff))
-		switch state.RessourceKind {
-		case simulation.RessourceSquare:
-			wire.EntityStateAddResourceShape(b, wire.ResourceShapeSquare)
-		case simulation.RessourceCircle:
-			wire.EntityStateAddResourceShape(b, wire.ResourceShapeCircle)
-		case simulation.RessourceTriangle:
-			wire.EntityStateAddResourceShape(b, wire.ResourceShapeTriangle)
+		if state.Kind == simulation.ResourceKind {
+			switch state.RessourceKind {
+			case simulation.RessourceSquare:
+				wire.EntityStateAddResourceShape(b, wire.ResourceShapeSquare)
+				break
+			case simulation.RessourceCircle:
+				wire.EntityStateAddResourceShape(b, wire.ResourceShapeCircle)
+				break
+			case simulation.RessourceTriangle:
+				wire.EntityStateAddResourceShape(b, wire.ResourceShapeTriangle)
+				break
+			}
 		}
 		wire.EntityStateAddColor(b, wire.Color(state.Color))
 		if state.Kind == simulation.TankKind {
 			wire.EntityStateAddName(b, nameOffset)
 		}
+
 		offsets = append(offsets, wire.EntityStateEnd(b))
 	}
 	wire.WorldDeltaStartUpsertsVector(b, len(offsets))

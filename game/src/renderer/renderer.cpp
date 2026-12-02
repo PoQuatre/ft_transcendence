@@ -6,7 +6,7 @@
 /*   By: mle-flem <mle-flem@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/10 21:41:30 by mle-flem          #+#    #+#             */
-/*   Updated: 2026/12/01 18:49:20 by uanglade         ###   ########.fr       */
+/*   Updated: 2026/12/02 04:47:01 by uanglade         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -894,6 +894,7 @@ void Renderer::draw_player_status(simulation::Simulation &sim)
     entt::entity player = sim.get_player();
     simulation::Health player_health
         = registry->get<simulation::Health>(player);
+    simulation::Tank tank = registry->get<simulation::Tank>(player);
 
     const uint32_t width = GetRenderWidth();
     const uint32_t height = GetRenderHeight();
@@ -931,6 +932,13 @@ void Renderer::draw_player_status(simulation::Simulation &sim)
             .y = bar_pos_y - 1,
         },
         Colors::colors[Colors::COLOR_BLACK]);
+    std::string damage_text = "damage" + std::to_string(tank.damage);
+    DrawText(
+        damage_text.c_str(), 20, 100, 24, Colors::colors[Colors::COLOR_RED]);
+
+    std::string speed_text = "speed" + std::to_string(tank.speed);
+    DrawText(
+        speed_text.c_str(), 20, 140, 24, Colors::colors[Colors::COLOR_RED]);
 }
 
 } // namespace game::renderer
