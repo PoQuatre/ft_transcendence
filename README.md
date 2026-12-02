@@ -218,7 +218,9 @@ Relationships:
 
 | Module | Type | Points | Status | Implementation | Members |
 | --- | --- | ---: | --- | --- | --- |
-| Framework for both the frontend and the backend | Major | 2 | Done | SolidJS 2 in `frontend/`, Echo v5 in `backend/` | atazzit, gmanique, mle-flem |
+| Framework for both the frontend and the backend | Major | 2 | Done | SolidJS 2 in `frontend/`, Echo v5 in `backend/` | atazzit, nlaporte, gmanique, mle-flem |
+| Framework for the frontend | Minor | 1 | Done | SolidJS 2 in `frontend/` | atazzit, nlaporte |
+| Framework for the backend | Minor | 1 | Done | Echo v5 in `backend/` | gmanique, mle-flem |
 | Real-time features | Major | 2 | Done | WebRTC data channels between each browser and the server: game state 20 times per second, lobby and score updates, chat messages pushed live. Disconnections are detected and the client reconnects with exponential backoff (`backend/internal/game/webrtc/`, `frontend/src/context/WebRTCContext.tsx`) | mle-flem, gmanique, atazzit |
 | Allow users to interact with other users | Major | 2 | Done | Chat, profiles and friends: `backend/internal/friends/`, `frontend/src/components/friends/`, `frontend/src/routes/profile/` | gmanique, mle-flem, atazzit, nlaporte |
 | Public API with a secured API key | Major | 2 | Done | Hashed keys sent in `X-API-Key`, 60 requests per minute per IP and per key, Swagger at `/api/docs`. 7 endpoints accept the key | mle-flem, atazzit |
@@ -232,11 +234,23 @@ Relationships:
 | GDPR compliance features | Minor | 1 | Done | `GET /api/auth/me/export`, `DELETE /api/auth/me`, confirmation emails, privacy page | gmanique, nlaporte, atazzit |
 | Support for additional browsers | Minor | 1 | Done | Tested on Chrome, Firefox, Brave and Edge. The site and the game only use standard web APIs (WebRTC, WebAssembly, WebGL), without browser-specific code | all |
 | Custom-made design system | Minor | 1 | Done | Color, spacing and radius tokens in `frontend/src/App.css`, and 19 reusable components in `frontend/src/components/ui/` | atazzit, mle-flem |
+| Complete accessibilty compliance (WCAG 2.1 AA) | Major | 2 | Done | Tested in Google's Lighthouse checker | atazzit, nlaporte |
+| Game stats & match history | Minor | 1 | Done | Track player in-game stats and display the in leaderboard and profile pages | nlaporte, atazzit, mle-flem |
 
-**Total: 22 points** (8 Major × 2 + 6 Minor × 1).
+### Modules of choice
+
+#### Native Game & Netcode (& some very fun build system) (Major)
+
+Native game fully built in C++23 and compiled for web with emscripten. We chose to do this to get native performance out of the web page and for fun. We faced challenges integrating the cmake build system inside the frontend's Containerfile and synchronizing the packets received from the server on the browser to the C++ game, as well as implementing other browser API and C++ libs. Adding virtual joystick controls for the game in C++ was also very challenging. It has value because it is blazingly fast and it is cool. We think that all speaks for itself as to why this should be major module.
+
+#### Graphics Pipeline & Shaders (Minor)
+
+The graphics pipeline used in the c++ rendererer using fragment and vertex shadersto create bloom and lighting. Again doing this with shaders and raylib is way faster than drawing function on a canvas in javascript for example. This allows us to have complex real-time shadows and a high quality bloom. Just look at that result and tell me it doesn't deserve a minor...
+
+**Total: 30 points** (10 Major x 2 + 10 Minor x 1).
 
 The game, its two multiplayer modules and the real-time layer are the heart
-of the project. User interaction and 2FA build a community around it. The WAF, Vault
+of the project. The WAF, Vault
 and GDPR modules extend the security and privacy work of the mandatory part.
 Server-side rendering, the ORM and the design system came naturally with our
 stack.
@@ -248,12 +262,12 @@ stack.
 - Infrastructure: Podman Compose stack with one network per pair of services,
   HAProxy, nginx with ModSecurity, Vault (AppRole, dynamic database
   credentials, certificates for nginx and PostgreSQL), Makefile, CI.
-- Game server: WebRTC signaling and lobbies, the authoritative simulation,
+- Game server: WebRTC signaling and lobbies, the initial authoritative simulation,
   quick play, timed rounds, respawn delay, statistics saved when a round ends.
 - The FlatBuffers protocol shared by the backend and the game, and the
   network layer of the game client.
 - Persistent sessions with "stay signed in", API keys with rate limiting, chat
-  messages delivered over WebRTC, the match statistics API, Swagger.
+  messages delivered over WebRTC, the match statistics API.
 
 ### gmanique
 
@@ -271,6 +285,7 @@ stack.
   background grid, bloom post-processing, lighting and shadows, health and
   energy bars, tank colors.
 - Touch joystick for mobile.
+- Gameplay on the backend upgrades colors ressource shapes.
 
 ### atazzit
 
@@ -281,6 +296,7 @@ stack.
   round results and death screens.
 - Profile pages with statistics and match history, including `[GUEST]` privacy rules; leaderboard connected to the API.
 - Leaderboard and statistics endpoints, with mle-flem.
+- GDPR export and account deletion, HTML emails.
 
 ### nlaporte
 
@@ -301,6 +317,3 @@ stack.
 - The game uses fixed keys (W, A, S, D, Shift, mouse). The key settings are
   shown as "coming soon" until the game reads the saved bindings.
 - Only one tank class is playable; the others are previews.
-- A match in progress is lost if the server crashes, and a failed save is not
-  retried.
-- The project targets local evaluation, not a public internet deployment.

@@ -55,7 +55,7 @@ const sections = [
     title: 'Storage and security',
     paragraphs: [
       'All connections use HTTPS. Requests go through a web application firewall, and server secrets are kept in a dedicated secret manager (HashiCorp Vault). Passwords, reset links and API keys are stored hashed.',
-      "We keep your data while your account is active. When you delete your account, your profile, friends, messages, statistics and API key are erased immediately and you are signed out.",
+      'We keep your data while your account is active. When you delete your account, your profile, friends, messages, statistics and API key are erased immediately and you are signed out.',
     ],
   },
   {
