@@ -36,8 +36,6 @@ func RegisterRoutes(group *echo.Group, server *Server, identify func(*http.Reque
 			case http.StatusServiceUnavailable:
 				slog.Warn("WebRTC service unavailable", "error", err)
 				return echo.NewHTTPError(http.StatusServiceUnavailable, "WebRTC service unavailable")
-			case http.StatusConflict:
-				return echo.NewHTTPError(http.StatusConflict, errAccountConnected.Error())
 			case http.StatusGatewayTimeout:
 				slog.Warn("WebRTC signaling timed out", "error", err)
 				return echo.NewHTTPError(http.StatusGatewayTimeout, "WebRTC signaling timed out")
@@ -57,8 +55,6 @@ func answerErrorStatus(err error) int {
 		return http.StatusBadRequest
 	case errors.Is(err, errServerClosed):
 		return http.StatusServiceUnavailable
-	case errors.Is(err, errAccountConnected):
-		return http.StatusConflict
 	case errors.Is(err, context.DeadlineExceeded):
 		return http.StatusGatewayTimeout
 	default:

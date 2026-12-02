@@ -84,6 +84,27 @@ func TestPrivateMessageDelivery(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("control channel did not open")
 	}
+	otherCookie := cookie(recipient)
+	otherClient, err := pion.NewPeerConnection(pion.Configuration{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if closeErr := otherClient.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	})
+	otherControl, _ := createExpectedDataChannels(t, otherClient)
+	otherOpened := make(chan struct{})
+	otherReceived := make(chan pion.DataChannelMessage, 1)
+	otherControl.OnOpen(func() { close(otherOpened) })
+	otherControl.OnMessage(func(message pion.DataChannelMessage) { otherReceived <- message })
+	exchangeOffer(t, handler, otherClient, otherCookie)
+	select {
+	case <-otherOpened:
+	case <-time.After(5 * time.Second):
+		t.Fatal("second control channel did not open")
+	}
 	invalid := fmt.Appendf(nil, `{"friend_id":%q,"message":""}`, recipient.String())
 	response := request(http.MethodPost, "/api/friends/chat/send-message", invalid, senderCookie)
 	if response.Code == http.StatusOK {
@@ -115,7 +136,28 @@ func TestPrivateMessageDelivery(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("private message not delivered")
 	}
-	rtc.DisconnectAccount(recipient.String())
+	select {
+	case message := <-otherReceived:
+		if !strings.Contains(string(message.Data), `"message":"hello"`) {
+			t.Fatalf("unexpected second connection message: %s", message.Data)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("private message not delivered to second connection")
+	}
+	logout := request(http.MethodPost, "/api/auth/logout", nil, recipientCookie)
+	if logout.Code != http.StatusOK {
+		t.Fatalf("logout: %d %s", logout.Code, logout.Body)
+	}
+	send("still connected")
+	select {
+	case message := <-otherReceived:
+		if !strings.Contains(string(message.Data), `"message":"still connected"`) {
+			t.Fatalf("unexpected message after logout: %s", message.Data)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("other session did not remain connected")
+	}
+	rtc.DisconnectSession(otherCookie.Value)
 	send("offline")
 	response = request(http.MethodGet, "/api/friends/chat/get-messages?friend_id="+recipient.String(), nil, senderCookie)
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"message":"offline"`) {

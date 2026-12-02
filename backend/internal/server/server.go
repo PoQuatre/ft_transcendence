@@ -222,7 +222,7 @@ func New(options ...Option) (http.Handler, error) {
 	if cfg.database != nil {
 		var onLogout func(string)
 		if cfg.webrtc != nil {
-			onLogout = cfg.webrtc.DisconnectAccount
+			onLogout = cfg.webrtc.DisconnectSession
 		}
 		authService := auth.NewService(auth.NewRepository(cfg.database))
 		if cfg.mailSet {
@@ -257,7 +257,7 @@ func New(options ...Option) (http.Handler, error) {
 				}
 				return webrtc.Identity{}, err
 			}
-			return webrtc.Identity{AccountID: id.String(), Username: user.Username}, nil
+			return webrtc.Identity{AccountID: id.String(), Username: user.Username, SessionID: sessionManager.Token(r.Context())}, nil
 		})
 	}
 

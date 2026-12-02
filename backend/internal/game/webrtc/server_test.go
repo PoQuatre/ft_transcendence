@@ -86,7 +86,7 @@ func TestAbandonedOfferReleasesAccount(t *testing.T) {
 	deadline := time.After(2 * time.Second)
 	for {
 		server.mu.Lock()
-		_, reserved := server.accounts[identity.AccountID]
+		reserved := len(server.players) != 0
 		server.mu.Unlock()
 		if !reserved {
 			break
