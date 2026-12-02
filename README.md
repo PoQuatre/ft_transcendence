@@ -178,7 +178,7 @@ PostgreSQL holds 13 tables, created by the migrations in
 | `new_mail_verifications` | `user_id` | same code for a change of address, with the new `email` |
 | `password_reset_tokens` | `id` (uuid) | `user_id`, `token_hash`, `expires_at` (15 minutes) |
 | `email_2fa_tokens` | `id` (uuid) | `user_id`, `token_hash`, `expires_at`: login links sent by email |
-| `user_2fa` | `user_id` | `email_enabled`, `totp_enabled`, `totp_secret`, `web_authn_enabled` (reserved, not used yet) |
+| `user_2fa` | `user_id` | `email_enabled`, `totp_enabled`, `totp_secret`, `web_authn_enabled` |
 | `sessions` | `token` | `data`, `expiry`: server-side sessions |
 | `api_keys` | `user_id` | `key_hash` (unique), visible `prefix`, `created_at`, `last_used_at`: one key per user |
 | `friend_relations` | `id` | `user_id`, `friend_id` |
@@ -211,7 +211,7 @@ Relationships:
 | Leaderboard | Global ranking by XP then kills, sortable by XP, kills, shapes, wins, win rate and K/D, with pagination | nlaporte, atazzit, mle-flem |
 | The game | Quick play into a lobby, 5-minute rounds of up to 8 players, score bar, death screen with respawn countdown, round results, touch joystick | uanglade, mle-flem, atazzit |
 | Settings | Profile, password, email verification, two-factor authentication, API key, data export, account deletion | atazzit, gmanique |
-| Public API | A personal API key, shown once, that can be regenerated or revoked, limited to 60 requests per minute and documented with Swagger | mle-flem, atazzit |
+| Public API | A personal API key, shown once, that can be regenerated or revoked, limited to 60 requests per minute and documented with Swagger | mle-flem, atazzit, gmanique |
 | Privacy | Export of all personal data, account deletion confirmed by the password, confirmation emails, privacy policy and terms of service | gmanique, nlaporte, atazzit |
 
 ## Modules
@@ -231,7 +231,7 @@ Relationships:
 | Complete 2FA system | Minor | 1 | Done | Email login links and authenticator apps (TOTP) in `backend/internal/auth/`, with the login and settings screens | gmanique, atazzit |
 | GDPR compliance features | Minor | 1 | Done | `GET /api/auth/me/export`, `DELETE /api/auth/me`, confirmation emails, privacy page | gmanique, nlaporte, atazzit |
 | Support for additional browsers | Minor | 1 | Done | Tested on Chrome, Firefox, Brave and Edge. The site and the game only use standard web APIs (WebRTC, WebAssembly, WebGL), without browser-specific code | all |
-| Custom-made design system | Minor | 1 | Done | Color, spacing and radius tokens in `frontend/src/App.css`, and 19 reusable components in `frontend/src/components/ui/` | atazzit |
+| Custom-made design system | Minor | 1 | Done | Color, spacing and radius tokens in `frontend/src/App.css`, and 19 reusable components in `frontend/src/components/ui/` | atazzit, mle-flem |
 
 **Total: 22 points** (8 Major × 2 + 6 Minor × 1).
 
@@ -297,13 +297,8 @@ stack.
   work, but nothing that needs an email does: email verification, password
   reset, email 2FA, and the features reserved to verified accounts (friends,
   chat, API key).
-- The SMTP configuration is written to Vault only once. To change it
-  afterwards, update `secret/smtp` in Vault or reset the volumes with
-  `make downv`, which also deletes the database.
-- The public API only exposes `GET` endpoints.
 - Avatars and the online status of friends are not implemented, so the
   "Standard user management" module is not claimed.
-- Remote login with OAuth 2.0 and WebAuthn are not implemented.
 - The game uses fixed keys (W, A, S, D, Shift, mouse). The key settings are
   shown as "coming soon" until the game reads the saved bindings.
 - Only one tank class is playable; the others are previews.
