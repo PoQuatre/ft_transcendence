@@ -25,7 +25,7 @@ const MODES = [
 const STATS = [
   { label: 'PLAYERS', value: 'UP TO 8' },
   { label: 'HULL', value: '100 HP' },
-  { label: 'DASH', value: 'EVERY 2 S' },
+  //{ label: 'DASH', value: 'EVERY 2 S' },
 ];
 
 // Seul le BASIC est jouable : les autres tanks (évolutions) ne sont pas
@@ -37,7 +37,7 @@ const PLAYABLE: TankKind = 'basic';
 const CONTROLS = [
   { action: 'THRUST / MOVE', key: 'W A S D', hint: 'Move in 8 directions' },
   { action: 'AIM TURRET', key: 'MOUSE', hint: 'Turret follows the cursor' },
-  { action: 'DASH', key: 'SHIFT', hint: 'Short burst of speed, every 2 s' },
+  //{ action: 'DASH', key: 'SHIFT', hint: 'Short burst of speed, every 2 s' },
 ];
 
 export default function Home() {
