@@ -46,7 +46,7 @@ const sections = [
     id: 'sharing',
     title: 'Sharing and visibility',
     paragraphs: [
-      'Your username and game statistics are visible to other pilots, for example on the leaderboard and on your profile. In match history, only your friends see your username: other players see you as [ANONYM]. Your chat messages are only visible to the friend you send them to.',
+      'Your username and game statistics are visible to other pilots, for example on the leaderboard and on your profile. Your chat messages are only visible to the friend you send them to.',
       'Your email address and password are never shown to other users. We do not sell or share your data with third parties, unless the law requires it.',
     ],
   },
@@ -55,7 +55,7 @@ const sections = [
     title: 'Storage and security',
     paragraphs: [
       'All connections use HTTPS. Requests go through a web application firewall, and server secrets are kept in a dedicated secret manager (HashiCorp Vault). Passwords, reset links and API keys are stored hashed.',
-      "We keep your data while your account is active. When you delete your account, your profile, friends, messages, statistics and API key are erased immediately and you are signed out. In other players' match history, your past results stay, shown as [ANONYM].",
+      'We keep your data while your account is active. When you delete your account, your profile, friends, messages, statistics and API key are erased immediately and you are signed out.',
     ],
   },
   {
