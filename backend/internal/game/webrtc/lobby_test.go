@@ -322,7 +322,7 @@ func TestDisconnectSessionRemovesLobbyPlayer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.managePlayer(peer, nil, p); err != nil {
+	if err = s.managePlayer(peer, nil, p); err != nil {
 		t.Fatal(err)
 	}
 	s.control(peer, nil, pion.DataChannelMessage{IsString: true, Data: []byte(`{"type":"QuickPlayRequest"}`)})
@@ -330,7 +330,7 @@ func TestDisconnectSessionRemovesLobbyPlayer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.managePlayer(other, nil, &player{accountID: "account", sessionID: "other"}); err != nil {
+	if err = s.managePlayer(other, nil, &player{accountID: "account", sessionID: "other"}); err != nil {
 		t.Fatal(err)
 	}
 	sameSession, err := s.api.NewPeerConnection(pion.Configuration{})
