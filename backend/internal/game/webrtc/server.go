@@ -20,7 +20,6 @@ var (
 	errInvalidOffer      = errors.New("invalid SDP offer")
 	errMediaNotSupported = errors.New("audio and video are not supported")
 	errServerClosed      = errors.New("WebRTC server is closed")
-	errAccountConnected  = errors.New("account already connected")
 )
 
 const signalingTimeout = 10 * time.Second
@@ -48,7 +47,6 @@ type Server struct {
 	api       *pion.API
 	mux       *ice.MultiUDPMuxDefault
 	players   map[*pion.PeerConnection]*player
-	accounts  map[string]*pion.PeerConnection
 	closeErr  error
 	done      chan struct{}
 	saveMatch func(context.Context, time.Time, []matches.PlayerInput) (uuid.UUID, error)
@@ -94,11 +92,10 @@ func New(port int, external []string) (*Server, error) {
 	}
 
 	s := &Server{
-		api:      pion.NewAPI(pion.WithSettingEngine(se)),
-		mux:      mux,
-		players:  make(map[*pion.PeerConnection]*player),
-		accounts: make(map[string]*pion.PeerConnection),
-		done:     make(chan struct{}),
+		api:     pion.NewAPI(pion.WithSettingEngine(se)),
+		mux:     mux,
+		players: make(map[*pion.PeerConnection]*player),
+		done:    make(chan struct{}),
 	}
 	go s.simulate()
 	return s, nil
@@ -233,16 +230,18 @@ func (s *Server) answer(ctx context.Context, offer pion.SessionDescription, iden
 
 func (s *Server) SendPrivateMessage(recipient, sender uuid.UUID, message string) {
 	s.mu.Lock()
-	p := s.players[s.accounts[recipient.String()]]
-	var channel *pion.DataChannel
-	if p != nil {
-		channel = p.channel
+	var channels []*pion.DataChannel
+	for _, p := range s.players {
+		if p.accountID == recipient.String() && p.channel != nil {
+			channels = append(channels, p.channel)
+		}
 	}
 	s.mu.Unlock()
-	if channel == nil || channel.ReadyState() != pion.DataChannelStateOpen {
-		return
+	for _, channel := range channels {
+		if channel.ReadyState() == pion.DataChannelStateOpen {
+			sendControl(channel, map[string]string{"type": "PrivateMessage", "senderId": sender.String(), "message": message})
+		}
 	}
-	sendControl(channel, map[string]string{"type": "PrivateMessage", "senderId": sender.String(), "message": message})
 }
 
 func (s *Server) managePlayer(peer *pion.PeerConnection, validator *dataChannelValidator, p *player) error {
@@ -265,12 +264,6 @@ func (s *Server) managePlayer(peer *pion.PeerConnection, validator *dataChannelV
 	defer s.mu.Unlock()
 	if s.closed {
 		return errServerClosed
-	}
-	if p.accountID != "" {
-		if s.accounts[p.accountID] != nil {
-			return errAccountConnected
-		}
-		s.accounts[p.accountID] = peer
 	}
 	s.players[peer] = p
 	return nil
@@ -395,19 +388,24 @@ func (s *Server) removePeer(peer *pion.PeerConnection) {
 	defer s.mu.Unlock()
 	if p := s.players[peer]; p != nil {
 		s.leave(p)
-		if p.accountID != "" && s.accounts[p.accountID] == peer {
-			delete(s.accounts, p.accountID)
-		}
 		delete(s.players, peer)
 	}
 }
 
-// DisconnectAccount revokes the account's active connection, if any.
-func (s *Server) DisconnectAccount(accountID string) {
+// DisconnectSession revokes all connections belonging to a login session.
+func (s *Server) DisconnectSession(sessionID string) {
+	if sessionID == "" {
+		return
+	}
 	s.mu.Lock()
-	peer := s.accounts[accountID]
+	var peers []*pion.PeerConnection
+	for peer, p := range s.players {
+		if p.sessionID == sessionID {
+			peers = append(peers, peer)
+		}
+	}
 	s.mu.Unlock()
-	if peer != nil {
+	for _, peer := range peers {
 		s.removePeer(peer)
 		if err := peer.Close(); err != nil {
 			slog.Debug("close WebRTC peer after logout", "error", err)

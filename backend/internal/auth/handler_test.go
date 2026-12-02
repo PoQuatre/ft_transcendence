@@ -166,8 +166,8 @@ func TestHandler_LoginAndMeFlow(t *testing.T) {
 	if recLogout.Code != http.StatusOK {
 		t.Errorf("expected logout to return 200 OK, got %d", recLogout.Code)
 	}
-	if revokedID == "" {
-		t.Error("logout did not revoke the user's connection")
+	if revokedID != sessionCookie.Value {
+		t.Error("logout did not revoke the current session's connections")
 	}
 	for _, cookie := range recLogout.Result().Cookies() {
 		if cookie.Name == sm.Cookie.Name && cookie.Value != "" && cookie.MaxAge >= 0 {

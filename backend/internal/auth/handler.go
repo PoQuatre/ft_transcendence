@@ -606,16 +606,17 @@ func (h *handler) login(c *echo.Context) error {
 // @Router       /api/auth/logout [post].
 func (h *handler) logout(c *echo.Context) error {
 	ctx := c.Request().Context()
-	userID, ok := UserID(ctx)
+	_, ok := UserID(ctx)
 	if !ok {
 		return echo.NewHTTPError(http.StatusBadRequest, "not logged in")
 	}
 
+	sessionID := h.sessionManager.Token(ctx)
 	if err := h.sessionManager.Destroy(ctx); err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "failed to destroy session")
 	}
 	if h.onLogout != nil {
-		h.onLogout(userID.String())
+		h.onLogout(sessionID)
 	}
 
 	return c.JSON(http.StatusOK, map[string]any{"message": "logged out successfully"})

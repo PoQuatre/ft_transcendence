@@ -19,6 +19,7 @@ const gameDuration = 5 * time.Minute
 type Identity struct {
 	AccountID string
 	Username  string
+	SessionID string
 }
 
 type player struct {
@@ -28,6 +29,7 @@ type player struct {
 	ID           string `json:"id"`
 	Username     string `json:"username"`
 	accountID    string
+	sessionID    string
 	deaths       int64
 	entityID     uint32
 	generation   byte
@@ -144,7 +146,7 @@ func newPlayer(identity Identity) (*player, error) {
 	if identity.AccountID == "" {
 		name = "Guest-" + id.String()[:8]
 	}
-	return &player{ID: id.String(), Username: name, accountID: identity.AccountID}, nil
+	return &player{ID: id.String(), Username: name, accountID: identity.AccountID, sessionID: identity.SessionID}, nil
 }
 
 func (s *Server) control(peer *pion.PeerConnection, channel *pion.DataChannel, message pion.DataChannelMessage) {
@@ -162,6 +164,14 @@ func (s *Server) control(peer *pion.PeerConnection, channel *pion.DataChannel, m
 	switch request.Type {
 	case "QuickPlayRequest":
 		if p.lobby == nil {
+			if p.accountID != "" {
+				for _, other := range s.players {
+					if other.accountID == p.accountID && other.lobby != nil {
+						sendControl(channel, map[string]any{"type": "Error", "error": "Your account is already in a lobby. Leave it before retrying."})
+						return
+					}
+				}
+			}
 			var room *lobby
 			for _, candidate := range s.lobbies {
 				if len(candidate.players) < 8 {

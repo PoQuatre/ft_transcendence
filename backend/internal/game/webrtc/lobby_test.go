@@ -1,7 +1,6 @@
 package webrtc
 
 import (
-	"errors"
 	"testing"
 	"time"
 
@@ -238,7 +237,7 @@ func TestLobbyCapacityAndCleanup(t *testing.T) {
 	}
 }
 
-func TestDuplicateAccount(t *testing.T) {
+func TestAccountConnectionsShareLobbyLimit(t *testing.T) {
 	s, err := New(0, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -277,16 +276,35 @@ func TestDuplicateAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if manageErr := s.managePlayer(second, nil, other); !errors.Is(manageErr, errAccountConnected) {
-		t.Fatalf("got %v", manageErr)
-	}
-	s.removePeer(first)
 	if manageErr := s.managePlayer(second, nil, other); manageErr != nil {
 		t.Fatal(manageErr)
 	}
+	request := pion.DataChannelMessage{IsString: true, Data: []byte(`{"type":"QuickPlayRequest"}`)}
+	s.control(first, nil, request)
+	s.control(second, nil, request)
+	if p.lobby == nil || other.lobby != nil {
+		t.Fatal("second connection joined while account was already in a lobby")
+	}
+	p.lobby.postGame = true
+	s.control(second, nil, request)
+	if other.lobby != nil {
+		t.Fatal("second connection joined while account was in a post-game lobby")
+	}
+	s.control(first, nil, pion.DataChannelMessage{IsString: true, Data: []byte(`{"type":"LeaveGameRequest"}`)})
+	s.control(second, nil, request)
+	if other.lobby == nil {
+		t.Fatal("second connection could not join after leaving")
+	}
+	s.control(second, nil, pion.DataChannelMessage{IsString: true, Data: []byte(`{"type":"LeaveGameRequest"}`)})
+	s.control(first, nil, request)
+	s.removePeer(first)
+	s.control(second, nil, request)
+	if other.lobby == nil {
+		t.Fatal("second connection could not join after disconnect")
+	}
 }
 
-func TestDisconnectAccountRemovesLobbyPlayer(t *testing.T) {
+func TestDisconnectSessionRemovesLobbyPlayer(t *testing.T) {
 	s, err := New(0, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -300,7 +318,7 @@ func TestDisconnectAccountRemovesLobbyPlayer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := newPlayer(Identity{AccountID: "account", Username: "user"})
+	p, err := newPlayer(Identity{AccountID: "account", Username: "user", SessionID: "session"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,8 +326,22 @@ func TestDisconnectAccountRemovesLobbyPlayer(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.control(peer, nil, pion.DataChannelMessage{IsString: true, Data: []byte(`{"type":"QuickPlayRequest"}`)})
-	s.DisconnectAccount("account")
-	if peer.ConnectionState() != pion.PeerConnectionStateClosed || len(s.lobbies) != 0 || len(s.players) != 0 || len(s.accounts) != 0 {
+	other, err := s.api.NewPeerConnection(pion.Configuration{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.managePlayer(other, nil, &player{accountID: "account", sessionID: "other"}); err != nil {
+		t.Fatal(err)
+	}
+	sameSession, err := s.api.NewPeerConnection(pion.Configuration{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.managePlayer(sameSession, nil, &player{accountID: "account", sessionID: "session"}); err != nil {
+		t.Fatal(err)
+	}
+	s.DisconnectSession("session")
+	if peer.ConnectionState() != pion.PeerConnectionStateClosed || sameSession.ConnectionState() != pion.PeerConnectionStateClosed || len(s.lobbies) != 0 || len(s.players) != 1 || other.ConnectionState() == pion.PeerConnectionStateClosed {
 		t.Fatal("logout did not close and remove the account's lobby connection")
 	}
 }
