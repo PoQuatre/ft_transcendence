@@ -63,7 +63,7 @@ export const Header: Component = () => {
             aria-expanded={menuOpen() ? 'true' : 'false'}
             aria-controls="mobile-nav"
             onClick={() => setMenuOpen(!menuOpen())}
-            class="md:hidden p-2 rounded-md border border-border-subtle/85 bg-surface-1 text-text-muted hover:text-accent-primary hover:border-accent-primary/50 transition-all cursor-pointer flex items-center justify-center"
+            class="lg:hidden p-2 rounded-md border border-border-subtle/85 bg-surface-1 text-text-muted hover:text-accent-primary hover:border-accent-primary/50 transition-all cursor-pointer flex items-center justify-center"
           >
             <span class="material-symbols-outlined text-lg">
               {menuOpen() ? 'close' : 'menu'}
@@ -80,7 +80,7 @@ export const Header: Component = () => {
               alt=""
               class="w-9 h-9 object-contain drop-shadow-glow-cyan"
             />
-            <span class="hidden sm:inline font-sans font-extrabold text-sm tracking-wider text-white">
+            <span class="font-sans font-extrabold text-sm tracking-wider text-white">
               FT_TRANSCENDENCE
             </span>
           </a>
@@ -91,7 +91,7 @@ export const Header: Component = () => {
             ================================================================= */}
         <nav
           aria-label="Main"
-          class="hidden md:flex items-center space-x-6 font-mono text-xs font-bold tracking-wider uppercase text-text-muted"
+          class="hidden lg:flex items-center space-x-6 font-mono text-xs font-bold tracking-wider uppercase text-text-muted"
         >
           <For each={links()}>
             {(link) => (
@@ -271,7 +271,7 @@ export const Header: Component = () => {
           <nav
             id="mobile-nav"
             aria-label="Main"
-            class="md:hidden absolute left-0 right-0 top-full border-b border-border-subtle/85 bg-surface-1 px-margin py-space-sm font-mono text-xs font-bold tracking-wider uppercase shadow-2xl"
+            class="lg:hidden absolute left-0 right-0 top-full border-b border-border-subtle/85 bg-surface-1 px-margin py-space-sm font-mono text-xs font-bold tracking-wider uppercase shadow-2xl"
           >
             <ul class="flex flex-col gap-1">
               <For each={links()}>
