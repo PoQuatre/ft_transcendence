@@ -6,7 +6,7 @@
 /*   By: mle-flem <mle-flem@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/10 21:41:30 by mle-flem          #+#    #+#             */
-/*   Updated: 2026/12/02 07:47:54 by uanglade         ###   ########.fr       */
+/*   Updated: 2026/12/02 09:49:08 by uanglade         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -345,19 +345,12 @@ void Renderer::draw(simulation::Simulation &sim)
     EndDrawing();
 }
 
-void Renderer::render_scene(simulation::Simulation &sim)
+void Renderer::render_res(simulation::Simulation &sim,
+    std::vector<std::pair<glm::vec2, glm::vec2>> &shadow_segments,
+    std::vector<entt::entity> &circles)
 {
+    (void)this;
     auto *registry = sim.get_registry();
-
-    BeginTextureMode(scene_target_);
-    ClearBackground(Colors::colors[Colors::COLOR_BACKGROUND]);
-    BeginMode2D(camera_);
-
-    draw_grid();
-
-    std::vector<std::pair<glm::vec2, glm::vec2>> shadow_segments;
-    std::vector<entt::entity> circles;
-
     for (const auto entity : registry
              ->view<Colors::type, simulation::Transform, simulation::ShapeType>(
                  entt::exclude<simulation::Projectile>)) {
@@ -462,6 +455,21 @@ void Renderer::render_scene(simulation::Simulation &sim)
             break;
         }
     }
+}
+void Renderer::render_scene(simulation::Simulation &sim)
+{
+    auto *registry = sim.get_registry();
+
+    BeginTextureMode(scene_target_);
+    ClearBackground(Colors::colors[Colors::COLOR_BACKGROUND]);
+    BeginMode2D(camera_);
+
+    draw_grid();
+
+    std::vector<std::pair<glm::vec2, glm::vec2>> shadow_segments;
+    std::vector<entt::entity> circles;
+
+    render_res(sim, shadow_segments, circles);
 
     for (const auto entity : registry->view<Colors::type, simulation::Transform,
              simulation::Projectile>()) {

@@ -6,7 +6,7 @@
 /*   By: mle-flem <mle-flem@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/10 21:49:34 by mle-flem          #+#    #+#             */
-/*   Updated: 2026/12/01 07:59:49 by uanglade         ###   ########.fr       */
+/*   Updated: 2026/12/02 09:36:00 by uanglade         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -32,7 +32,12 @@ public:
     void update(float delta_seconds);
     Transform *get_player_transform();
     entt::entity get_player() { return player_tank_; };
-    Tank *get_player_tank() { return &registry_.get<Tank>(player_tank_); };
+    Tank *get_player_tank()
+    {
+        return registry_.valid(player_tank_)
+            ? registry_.try_get<Tank>(player_tank_)
+            : nullptr;
+    };
     void set_player(entt::entity entity) { player_tank_ = entity; }
     [[nodiscard]] entt::registry *get_registry() { return &registry_; };
 

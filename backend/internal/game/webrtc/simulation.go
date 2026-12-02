@@ -190,20 +190,17 @@ func snapshot(tick uint32, p *player, states []simulation.State, lobby *lobby) [
 			switch state.RessourceKind {
 			case simulation.RessourceSquare:
 				wire.EntityStateAddResourceShape(b, wire.ResourceShapeSquare)
-				break
 			case simulation.RessourceCircle:
 				wire.EntityStateAddResourceShape(b, wire.ResourceShapeCircle)
-				break
 			case simulation.RessourceTriangle:
 				wire.EntityStateAddResourceShape(b, wire.ResourceShapeTriangle)
-				break
 			}
 		}
 		wire.EntityStateAddColor(b, wire.Color(state.Color))
 
 		if state.Kind == simulation.TankKind {
-			wire.EntityStateAddSpeed(b, uint16(state.Speed))
-			wire.EntityStateAddDamage(b, uint16(state.Damage))
+			wire.EntityStateAddSpeed(b, state.Speed)
+			wire.EntityStateAddDamage(b, state.Damage)
 		}
 
 		if state.Kind == simulation.TankKind {

@@ -6,7 +6,7 @@
 /*   By: mle-flem <mle-flem@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/10 21:41:38 by mle-flem          #+#    #+#             */
-/*   Updated: 2026/11/16 17:37:04 by uanglade         ###   ########.fr       */
+/*   Updated: 2026/12/02 09:46:29 by uanglade         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -34,6 +34,9 @@ private:
         float max_value);
     void apply_bloom();
     void render_scene(simulation::Simulation &sim);
+    void render_res(simulation::Simulation &sim,
+        std::vector<std::pair<glm::vec2, glm::vec2>> &shadow_segments,
+        std::vector<entt::entity> &circles);
     void update_camera(simulation::Simulation &sim);
     void draw_shadow_map(simulation::Simulation &sim,
         std::vector<std::pair<glm::vec2, glm::vec2>> &shadow_segments,

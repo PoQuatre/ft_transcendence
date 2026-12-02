@@ -69,7 +69,6 @@ func (w *World) damageEntity(entity ecs.Entity, owner uint32) {
 			oWeapon.damage = 20.0
 
 			oBody.body.Disable()
-
 		}
 	}
 }
