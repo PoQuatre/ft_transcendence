@@ -6,7 +6,7 @@
 /*   By: mle-flem <mle-flem@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/10 21:41:30 by mle-flem          #+#    #+#             */
-/*   Updated: 2026/12/02 07:10:41 by uanglade         ###   ########.fr       */
+/*   Updated: 2026/12/02 07:47:54 by uanglade         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -902,10 +902,10 @@ void Renderer::draw_player_status(simulation::Simulation &sim)
     const uint32_t height = GetRenderHeight();
 
     const float bar_width = width * 0.35F;
-    const float bar_height = height * 0.05F;
+    const float bar_height = height * 0.02F;
     const float health_percentage = player_health.value / player_health.maximum;
     const float bar_pos_x = width * 0.05F;
-    const float bar_pos_y = height * 0.03F;
+    const float bar_pos_y = height * 0.01F;
 
     DrawRectangle(bar_pos_x, bar_pos_y, bar_width, bar_height,
         Colors::colors[Colors::COLOR_GRID]);
@@ -934,13 +934,6 @@ void Renderer::draw_player_status(simulation::Simulation &sim)
             .y = bar_pos_y - 1,
         },
         Colors::colors[Colors::COLOR_BLACK]);
-    std::string damage_text = "damage" + std::to_string(tank.damage);
-    DrawText(
-        damage_text.c_str(), 20, 100, 24, Colors::colors[Colors::COLOR_RED]);
-
-    std::string speed_text = "speed" + std::to_string(tank.speed);
-    DrawText(
-        speed_text.c_str(), 20, 140, 24, Colors::colors[Colors::COLOR_RED]);
 }
 
 } // namespace game::renderer
