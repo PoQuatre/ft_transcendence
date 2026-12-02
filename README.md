@@ -87,7 +87,7 @@ make db-up      # apply database migrations
 | <https://localhost:8443> | the website |
 | <https://localhost:8443/api/docs> | API documentation (Swagger) |
 | <http://localhost:8025> | Mailpit: every email sent by the backend |
-| <http://127.0.0.1:8081> | pgweb: database browser |
+| <http://localhost:8081> | pgweb: database browser |
 
 In development the WAF rule engine is turned off.
 
@@ -131,7 +131,7 @@ change went through tests, linters and a pull request review by another member.
 | mle-flem | PoQuatre | Tech Lead | Repository owner and reviewer. Infrastructure, CI, game server, netcode, sessions, API keys, live chat, match statistics |
 | gmanique | gmanique | Product Owner, Backend Developer | Backend accounts: authentication, email flows, friends and chat API, two-factor authentication, GDPR routes |
 | uanglade | Kayardurdass | Game Developer | Game client in C++: rendering, input, camera, shaders |
-| atazzit | Atazzit55 | Product Manager, Frontend Developer | Frontend: design system and every screen of the website; leaderboard and statistics API |
+| atazzit | Atazzit55 | Project Manager, Frontend Developer | Frontend: design system and every screen of the website; leaderboard and statistics API |
 | nlaporte | LAPORTENicolas | Frontend Developer | Frontend: leaderboard page, privacy policy and terms of service, profile page with the ranking system |
 
 ## Project Management
@@ -202,12 +202,12 @@ Relationships:
 
 | Feature | Description | Members |
 | --- | --- | --- |
-| Accounts | Sign-up, login with "stay signed in" (30 days instead of 1 hour of inactivity), logout, email verification by code, password reset by email, change of username, email and password | gmanique, mle-flem, atazzit |
+| Accounts | Sign-up, login with "stay signed in" (90 days instead of 24 hour of inactivity), logout, email verification by code, password reset by email, change of username, email and password | gmanique, mle-flem, atazzit |
 | Two-factor authentication | A login link sent by email, or a code from an authenticator app set up with a QR code. Turning it on asks for the password | gmanique, atazzit |
 | Friends | Send a request by username, accept or decline, remove a friend, from an overlay in the header | gmanique, atazzit |
 | Private chat | Messages between friends, with new messages pushed live over the WebRTC connection | gmanique, mle-flem, atazzit |
 | Profiles | Own and public profiles: identity, level, statistics and match history | atazzit, nlaporte |
-| Match history | Each match with its date, rank, kills, shapes and XP, and the full ranking. Only the player and their friends are named; other players appear as `[ANONYM]`, guests as `[GUEST]` | mle-flem, atazzit |
+| Match history | Each match with its date, rank, kills, shapes and XP, and the full ranking. Guests apear as `[GUEST]` | mle-flem, atazzit |
 | Leaderboard | Global ranking by XP then kills, sortable by XP, kills, shapes, wins, win rate and K/D, with pagination | nlaporte, atazzit, mle-flem |
 | The game | Quick play into a lobby, 5-minute rounds of up to 8 players, score bar, death screen with respawn countdown, round results, touch joystick | uanglade, mle-flem, atazzit |
 | Settings | Profile, password, email verification, two-factor authentication, API key, data export, account deletion | atazzit, gmanique |
@@ -279,8 +279,7 @@ stack.
 - Lobby, authentication pages, settings (profile, password, email, 2FA, API
   key, data export, account deletion), friends overlay and chat, score bar,
   round results and death screens.
-- Profile pages with statistics and match history, including the `[ANONYM]`
-  and `[GUEST]` privacy rules; leaderboard connected to the API.
+- Profile pages with statistics and match history, including `[GUEST]` privacy rules; leaderboard connected to the API.
 - Leaderboard and statistics endpoints, with mle-flem.
 
 ### nlaporte
