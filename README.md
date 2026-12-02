@@ -108,6 +108,7 @@ In development the WAF rule engine is turned off.
 
 ### References
 
+- Design: [Figma mockups](https://www.figma.com/design/7o7HKN3e08paBRKrxh6lTb/Pages)
 - Frontend: [SolidJS](https://docs.solidjs.com/), [Solid Router](https://docs.solidjs.com/solid-router), [Vite](https://vite.dev/guide/), [Tailwind CSS](https://tailwindcss.com/docs), [solidcn](https://github.com/solidcn-ui/solidcn), [Vitest](https://vitest.dev/)
 - Backend: [Echo](https://echo.labstack.com/docs), [Bun ORM](https://bun.uptrace.dev/), [SCS sessions](https://github.com/alexedwards/scs), [swag](https://github.com/swaggo/swag), [PostgreSQL](https://www.postgresql.org/docs/)
 - Real-time and game: [Pion WebRTC](https://github.com/pion/webrtc), [WebRTC data channels (MDN)](https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API/Using_data_channels), [Box2D](https://box2d.org/documentation/), [raylib](https://www.raylib.com/cheatsheet/cheatsheet.html), [EnTT](https://github.com/skypjack/entt), [Emscripten](https://emscripten.org/docs/), [FlatBuffers](https://flatbuffers.dev/)
