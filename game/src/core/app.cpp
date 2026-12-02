@@ -6,7 +6,7 @@
 /*   By: mle-flem <mle-flem@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/10 21:50:46 by mle-flem          #+#    #+#             */
-/*   Updated: 2026/12/01 04:08:58 by uanglade         ###   ########.fr       */
+/*   Updated: 2026/12/02 09:33:35 by uanglade         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -44,7 +44,7 @@ void App::sync_world(
 
         auto &color = registry->get_or_emplace<renderer::Colors::type>(
             entity, renderer::Colors::COLOR_AMBER);
-        color = renderer::Colors::COLOR_AMBER;
+        color = static_cast<renderer::Colors::type>(state->color());
 
         transform.pos
             = { state->position()->x() / 5.F, state->position()->y() / 5.F };
@@ -56,8 +56,10 @@ void App::sync_world(
         transform.rotation = angle - std::numbers::pi_v<float>;
 
         if (state->kind() == protocol::EntityKind::Tank) {
-            const auto *name
-                = state->id() == delta->local_entity_id() ? "You" : "Player";
+            const auto *name = state->id() == delta->local_entity_id()
+                ? "You"
+                : reinterpret_cast<const char *>(state->name()->Data());
+            SPDLOG_INFO("SPeed {}", state->speed());
             registry
                 ->get_or_emplace<simulation::Tank>(entity,
                     simulation::Tank {
@@ -65,8 +67,8 @@ void App::sync_world(
                         .size = 20,
                         .dir = { -1, 0 },
                         .type = simulation::TankType::TANK_BASIC,
-                        .max_energy = 100,
-                        .energy = 100,
+                        .damage = state->damage(),
+                        .speed = state->speed(),
                     })
                 .dir = { -std::cos(angle), -std::sin(angle) };
             registry
@@ -79,8 +81,7 @@ void App::sync_world(
             registry->emplace_or_replace<simulation::PointLight>(entity,
                 simulation::PointLight {
                     .radius = 300.F,
-                    .color
-                    = renderer::Colors::colors[renderer::Colors::COLOR_CYAN],
+                    .color = renderer::Colors::colors[color],
                     .intensity = 1.F,
                     .cast_shadows = true,
                 });
@@ -88,15 +89,38 @@ void App::sync_world(
             transform.pos -= glm::vec2(20.F);
             transform.rotation = state->rotation()
                 * (2.F * std::numbers::pi_v<float> / 65536.F);
-            const bool square
-                = state->resource_shape() == protocol::ResourceShape::Square;
-            registry->emplace_or_replace<simulation::ShapeType>(entity,
-                square ? simulation::ShapeType::SHAPE_RECT
-                       : simulation::ShapeType::SHAPE_CIRCLE);
-            const auto shape = square
-                ? simulation::Shape { .rect
-                      = { .width = 40.F, .height = 40.F }, }
-                : simulation::Shape { .circle = { .size = 40.F } };
+            simulation::Shape shape;
+            auto shape_type = state->resource_shape();
+            switch (shape_type) {
+            case protocol::ResourceShape::Square:
+                registry->emplace_or_replace<simulation::ShapeType>(
+                    entity, simulation::ShapeType::SHAPE_RECT);
+                shape = simulation::Shape {
+                    .rect {
+                        .width = 40.F,
+                        .height = 40.F,
+                    },
+                };
+                break;
+            case protocol::ResourceShape::Circle:
+                registry->emplace_or_replace<simulation::ShapeType>(
+                    entity, simulation::ShapeType::SHAPE_CIRCLE);
+                shape = simulation::Shape {
+                    .circle {
+                        .size = 40.F,
+                    },
+                };
+                break;
+            case protocol::ResourceShape::Triangle:
+                registry->emplace_or_replace<simulation::ShapeType>(
+                    entity, simulation::ShapeType::SHAPE_TRIANGLE);
+                shape = simulation::Shape {
+                    .triangle {
+                        .size = 100.F,
+                    },
+                };
+                break;
+            }
             registry->emplace_or_replace<simulation::Shape>(entity, shape);
 
             auto &ressource
@@ -114,8 +138,7 @@ void App::sync_world(
             registry->emplace_or_replace<simulation::PointLight>(entity,
                 simulation::PointLight {
                     .radius = 100.F,
-                    .color
-                    = renderer::Colors::colors[renderer::Colors::COLOR_GREEN],
+                    .color = renderer::Colors::colors[color],
                     .intensity = 1.F,
                     .cast_shadows = true,
                 });
@@ -246,62 +269,7 @@ bool App::should_quit()
 }
 
 #ifndef __EMSCRIPTEN__
-void App::update_player()
-{
-    auto *player_transform = this->simulation_.get_player_transform();
-    if (!player_transform)
-        return;
-    auto &player_acc = player_transform->acc;
-    glm::vec2 dir(0);
-    float speed = 5000.F;
-    auto &state = platform_.get_input();
-
-    if (state.keys[platform::Keys::KEY_W])
-        dir.y -= 1;
-    if (state.keys[platform::Keys::KEY_S])
-        dir.y += 1;
-    if (state.keys[platform::Keys::KEY_A])
-        dir.x -= 1;
-    if (state.keys[platform::Keys::KEY_D])
-        dir.x += 1;
-
-    SPDLOG_DEBUG(
-        "input state, a {}, w {}, d {}, s {} mouse pos {}, left {}, right { } ",
-        state.keys[platform::Keys::KEY_A], state.keys[platform::Keys::KEY_W],
-        state.keys[platform::Keys::KEY_D], state.keys[platform::Keys::KEY_S],
-        state.mouse_pos, state.keys[platform::Keys::MOUSE_BUTTON_LEFT],
-        state.keys[platform::Keys::MOUSE_BUTTON_RIGHT]);
-
-    static double last_dash = platform::Platform::get_time();
-    const double dash_rate = 0.5F;
-
-    if (glm::length(dir) > 0) {
-        player_acc = glm::normalize(dir) * speed;
-        if (state.keys_first[platform::Keys::KEY_LEFT_SHIFT]
-            && platform::Platform::get_time() - last_dash > 1.F / dash_rate) {
-            last_dash = platform::Platform::get_time();
-            player_acc += glm::normalize(dir) * (speed * 20);
-        }
-    } else {
-        player_acc = glm::vec2(0);
-    }
-
-    auto &player_dir = simulation_.get_player_tank()->dir;
-    player_dir
-        = glm::normalize((glm::vec2 { game::platform::Platform::width() / 2.F,
-                              game::platform::Platform::height() / 2.F }
-            - glm::vec2 { state.mouse_pos.x, state.mouse_pos.y }));
-
-    static double last_fire = platform::Platform::get_time();
-    const double fire_rate = 3.F; // per second
-
-    if (state.keys[platform::Keys::MOUSE_BUTTON_LEFT]
-        && platform::Platform::get_time() - last_fire > 1.F / fire_rate) {
-        last_fire = platform::Platform::get_time();
-        simulation_.fire_player_tank();
-    }
-}
-
+void App::update_player() { (void)this; }
 #endif
 
 void App::iterate()

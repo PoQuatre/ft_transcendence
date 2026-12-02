@@ -55,8 +55,8 @@ setup:
 	cd backend && go mod download
 	cd backend && swag init -g internal/server/server.go --parseInternal
 	cd backend && flatc --go --go-namespace generated -o ./internal/game/protocol ../schemas/*.fbs
-	cd game && cmake --preset native-debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-	cd game && cmake --build --preset native-debug --target GENERATE_game_protocol_schemas
+	cd game && cmake --preset web-debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+	cd game && cmake --build --preset web-debug --target GENERATE_game_protocol_schemas
 
 .PHONY: fclean
 fclean:

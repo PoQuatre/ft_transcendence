@@ -9,7 +9,7 @@ import (
 func (w *World) updateResources() {
 	resources := w.resourceFilter.Query()
 	for resources.Next() {
-		_, body, hp, r := resources.Get()
+		_, body, hp, r, _ := resources.Get()
 		if hp.current == 0 && w.Tick >= r.respawn {
 			w.respawnResource(body, hp)
 		}
@@ -48,7 +48,7 @@ func (w *World) randomSpawnPosition() (box2d.Vec2, bool) {
 		free := true
 		resources := w.resourceFilter.Query()
 		for resources.Next() {
-			_, other, otherHealth, _ := resources.Get()
+			_, other, otherHealth, _, _ := resources.Get()
 			if otherHealth.current == 0 || other.body.IsEnabled() == 0 {
 				continue
 			}
@@ -62,7 +62,7 @@ func (w *World) randomSpawnPosition() (box2d.Vec2, bool) {
 		if free {
 			players := w.playerFilter.Query()
 			for players.Next() {
-				_, other, _, _ := players.Get()
+				_, other, _, _, _ := players.Get()
 				if other.body.IsEnabled() == 0 {
 					continue
 				}

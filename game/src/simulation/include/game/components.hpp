@@ -6,7 +6,7 @@
 /*   By: uanglade </var/spool/mail/uanglade>        +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/10/04 14:29:13 by uanglade          #+#    #+#             */
-/*   Updated: 2026/11/16 17:34:49 by uanglade         ###   ########.fr       */
+/*   Updated: 2026/12/02 04:39:10 by uanglade         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -37,7 +37,7 @@ struct Transform {
 enum ShapeType : uint8_t {
     SHAPE_CIRCLE,
     SHAPE_RECT,
-    SHAPE_TANK,
+    SHAPE_TRIANGLE,
 };
 
 namespace ProjectileType {
@@ -92,6 +92,9 @@ union Shape {
         float width;
         float height;
     } rect;
+    struct triangle_t {
+        float size;
+    } triangle;
 };
 
 struct Ressource {
@@ -173,8 +176,8 @@ struct Tank {
     float size;
     glm::vec2 dir;
     TankType::type type;
-    float max_energy;
-    float energy;
+    uint16_t damage;
+    uint16_t speed;
 };
 
 enum State : uint8_t {

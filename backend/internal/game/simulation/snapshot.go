@@ -10,26 +10,29 @@ func (w *World) AppendStates(dst []State) []State {
 	defer physicsMu.Unlock()
 	players := w.playerFilter.Query()
 	for players.Next() {
-		id, body, hp, input := players.Get()
+		id, body, hp, input, c := players.Get()
 		if body.body.IsEnabled() == 0 {
 			continue
 		}
 		pos, vel := body.body.GetPosition(), body.body.GetLinearVelocity()
-		dst = append(dst, State{ID: id.value, X: pos.X, Y: pos.Y, VX: vel.X, VY: vel.Y, Aim: input.processedAim, LastInput: input.processedID, Kind: TankKind, Health: hp.current})
+		name := w.Names[id.value]
+		//nolint:gosec
+		dst = append(dst, State{ID: id.value, X: pos.X, Y: pos.Y, VX: vel.X, VY: vel.Y, Aim: input.processedAim, LastInput: input.processedID, Kind: TankKind, Health: uint16(hp.current), Color: *c, Name: name})
 	}
 	resources := w.resourceFilter.Query()
 	for resources.Next() {
-		id, body, hp, r := resources.Get()
+		id, body, hp, r, c := resources.Get()
 		if hp.current == 0 {
 			continue
 		}
 		pos, vel := body.body.GetPosition(), body.body.GetLinearVelocity()
-		dst = append(dst, State{ID: id.value, X: pos.X, Y: pos.Y, VX: vel.X, VY: vel.Y, Kind: ResourceKind, Health: hp.current, Rotation: body.body.GetRotation().Angle(), Square: r.square})
+		//nolint:gosec
+		dst = append(dst, State{ID: id.value, X: pos.X, Y: pos.Y, VX: vel.X, VY: vel.Y, Kind: ResourceKind, Health: uint16(hp.current), Rotation: body.body.GetRotation().Angle(), RessourceKind: r.kind, Color: *c})
 	}
 	projectiles := w.projectileFilter.Query()
 	for projectiles.Next() {
-		id, motion, p := projectiles.Get()
-		dst = append(dst, State{ID: id.value, X: motion.x, Y: motion.y, VX: motion.vx, VY: motion.vy, Aim: p.aim, Kind: ProjectileKind})
+		id, motion, p, c := projectiles.Get()
+		dst = append(dst, State{ID: id.value, X: motion.x, Y: motion.y, VX: motion.vx, VY: motion.vy, Aim: p.aim, Kind: ProjectileKind, Color: *c})
 	}
 	return dst
 }

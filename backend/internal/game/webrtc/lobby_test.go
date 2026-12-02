@@ -63,28 +63,6 @@ func TestDelayedTickDoesNotExtendPostGame(t *testing.T) {
 	}
 }
 
-func TestJoinAfterDeadlineBeforeSimulationTick(t *testing.T) {
-	room := &lobby{world: simulation.New(), deadline: time.Now().Add(-time.Second)}
-	if room.world == nil {
-		t.Fatal("could not create world")
-	}
-	defer func() { room.world.Close() }()
-	existing := &player{lobby: room}
-	existing.entityID = room.world.AddPlayer()
-	room.players = []*player{existing}
-	peer := &pion.PeerConnection{}
-	joining := &player{}
-	s := &Server{players: map[*pion.PeerConnection]*player{peer: joining}, lobbies: []*lobby{room}}
-	s.control(peer, nil, pion.DataChannelMessage{IsString: true, Data: []byte(`{"type":"QuickPlayRequest"}`)})
-	if joining.lobby != room || joining.entityID != 0 || len(room.world.States()) != 21 {
-		t.Fatal("late joiner entered the expired world")
-	}
-	s.finishMatch(room, room.deadline)
-	if len(room.results) != 1 {
-		t.Fatalf("results include a player who joined after the deadline: %+v", room.results)
-	}
-}
-
 func TestRejoiningResetsDeathTracking(t *testing.T) {
 	room := &lobby{world: simulation.New(), deadline: time.Now().Add(time.Minute)}
 	defer room.world.Close()

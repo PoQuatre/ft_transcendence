@@ -1,6 +1,9 @@
 package simulation
 
-import box2d "github.com/oliverbestmann/box2d-go/v3"
+import (
+	"github.com/mlange-42/ark/ecs"
+	box2d "github.com/oliverbestmann/box2d-go/v3"
+)
 
 type networkID struct{ value uint32 }
 
@@ -9,7 +12,7 @@ type rigidBody struct {
 	shape box2d.Shape
 }
 
-type health struct{ current uint16 }
+type health struct{ current int16 }
 
 type playerInput struct {
 	input        Input
@@ -27,20 +30,31 @@ type playerInput struct {
 type movement struct {
 	spawnVelocity box2d.Vec2
 	respawnTick   uint32
-	lastDash      uint32
-	dashUntil     uint32
-	dashX, dashY  float32
 	dashed        bool
+	speed         float32
 }
 
 type weapon struct {
 	lastFire uint32
 	fired    bool
+	damage   float32
 }
 
+type RessourceKind uint8
+
+const (
+	RessourceSquare RessourceKind = iota
+	RessourceCircle
+	RessourceTriangle
+)
+
 type resource struct {
-	respawn uint32
-	square  bool
+	respawn    uint32
+	kind       RessourceKind
+	damagePlus float32
+	healthPlus float32
+	speedPlus  float32
+	lastHit    ecs.Entity
 }
 
 type projectileMotion struct {
@@ -57,4 +71,21 @@ type projectileSpawn struct {
 	id     networkID
 	motion projectileMotion
 	shot   projectile
+	color  Color
 }
+
+type Color uint8
+
+const (
+	ColorCyan Color = iota
+	ColorGreen
+	ColorPink
+	ColorAmber
+	ColorWhite
+	ColorBackground
+	ColorGrid
+	ColorBlack
+	ColorRed
+	ColorBlue
+	ColorTransparent
+)
