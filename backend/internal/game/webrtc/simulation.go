@@ -163,7 +163,16 @@ func snapshot(tick uint32, p *player, states []simulation.State, lobby *lobby) [
 		}
 		var nameOffset flatbuffers.UOffsetT
 		if state.Kind == simulation.TankKind {
-			nameOffset = b.CreateString(state.Name)
+			found := false
+			for _, p := range lobby.players {
+				if p.entityID == state.ID {
+					nameOffset = b.CreateString(p.Username)
+					found = true
+				}
+			}
+			if !found {
+				nameOffset = b.CreateString("anonymous")
+			}
 		}
 		wire.EntityStateStart(b)
 		wire.EntityStateAddId(b, state.ID)
@@ -191,6 +200,12 @@ func snapshot(tick uint32, p *player, states []simulation.State, lobby *lobby) [
 			}
 		}
 		wire.EntityStateAddColor(b, wire.Color(state.Color))
+
+		if state.Kind == simulation.TankKind {
+			wire.EntityStateAddSpeed(b, uint16(state.Speed))
+			wire.EntityStateAddDamage(b, uint16(state.Damage))
+		}
+
 		if state.Kind == simulation.TankKind {
 			wire.EntityStateAddName(b, nameOffset)
 		}

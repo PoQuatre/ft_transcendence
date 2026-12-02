@@ -121,6 +121,10 @@ func (s *Server) finishMatch(room *lobby, endedAt time.Time) {
 	for _, stats := range room.stats {
 		players = append(players, *stats)
 	}
+	for k := range room.world.Names {
+		delete(room.world.Names, k)
+	}
+
 	save := s.saveMatch
 	s.saveWG.Add(1)
 	go func() {

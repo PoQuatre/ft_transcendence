@@ -6,7 +6,7 @@
 /*   By: mle-flem <mle-flem@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/10 21:41:30 by mle-flem          #+#    #+#             */
-/*   Updated: 2026/12/02 04:47:01 by uanglade         ###   ########.fr       */
+/*   Updated: 2026/12/02 07:10:41 by uanglade         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -892,6 +892,8 @@ void Renderer::draw_player_status(simulation::Simulation &sim)
     (void)this;
     auto *registry = sim.get_registry();
     entt::entity player = sim.get_player();
+    if (!registry->valid(player))
+        return;
     simulation::Health player_health
         = registry->get<simulation::Health>(player);
     simulation::Tank tank = registry->get<simulation::Tank>(player);
