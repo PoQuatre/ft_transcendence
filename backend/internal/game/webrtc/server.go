@@ -230,16 +230,27 @@ func (s *Server) answer(ctx context.Context, offer pion.SessionDescription, iden
 
 func (s *Server) SendPrivateMessage(recipient, sender uuid.UUID, message string) {
 	s.mu.Lock()
-	var channels []*pion.DataChannel
+	var recvChannels, sendChannels []*pion.DataChannel
 	for _, p := range s.players {
-		if p.accountID == recipient.String() && p.channel != nil {
-			channels = append(channels, p.channel)
+		if p.channel == nil {
+			continue
+		}
+		if p.accountID == recipient.String() {
+			recvChannels = append(recvChannels, p.channel)
+		}
+		if p.accountID == sender.String() {
+			sendChannels = append(sendChannels, p.channel)
 		}
 	}
 	s.mu.Unlock()
-	for _, channel := range channels {
+	for _, channel := range recvChannels {
 		if channel.ReadyState() == pion.DataChannelStateOpen {
 			sendControl(channel, map[string]string{"type": "PrivateMessage", "senderId": sender.String(), "message": message})
+		}
+	}
+	for _, channel := range sendChannels {
+		if channel.ReadyState() == pion.DataChannelStateOpen {
+			sendControl(channel, map[string]string{"type": "PrivateMessage", "senderId": recipient.String(), "message": message})
 		}
 	}
 }
