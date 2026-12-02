@@ -12,7 +12,7 @@ ft_transcendence is the last project of the 42 common core: a full web
 application built by a team, with a mandatory part and modules chosen by the
 team. We built a real-time arena shooter.
 
-- **The game.** A tank moves, dashes, aims with the mouse and shoots.
+- **The game.** A tank moves, aims with the mouse and shoots.
   Destroying a shape is worth 1 XP and destroying a tank 5 XP. A destroyed
   tank respawns after 5 seconds, a shape after 10. When the 5 minutes are
   over, the player with the most XP wins, kills break ties, and players who
@@ -266,7 +266,7 @@ stack.
 
 ### uanglade
 
-- Game client in C++: player input, projectiles, dash, shapes, rendering.
+- Game client in C++: player input, projectiles, shapes, rendering.
 - Graphics: SVG textures for tanks and projectiles, camera, crosshair and
   background grid, bloom post-processing, lighting and shadows, health and
   energy bars, tank colors.
